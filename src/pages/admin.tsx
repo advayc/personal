@@ -2,11 +2,13 @@ import type { GetServerSideProps, InferGetServerSidePropsType } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { FiArrowRight, FiChevronDown, FiX } from "react-icons/fi";
 import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/adminAuth";
-import { ADMIN_ACTIONS, ADMIN_PATH, type Visit } from "@/lib/visits/shared";
+import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, type Visit } from "@/lib/visits/shared";
+import type { IpLookupResult } from "@/lib/visits/ipLookup";
 import { reportedApp, sourceOf } from "@/lib/visits/source";
+import { TRAFFIC_LABELS, isAutomationTraffic, trafficOf, type TrafficKind } from "@/lib/visits/traffic";
 import { PageIcon, PlaceIcon, SourceIcon } from "@/components/VisitIcons";
 import { hasVisitStore, readVisits } from "@/lib/visits/store";
 import styles from "@/styles/visits.module.css";
@@ -15,17 +17,21 @@ const ZONE = "America/Toronto";
 const MAX_RECENT = 25;
 const MAX_ROWS = 8;
 const REFRESH_MS = 30_000;
-const FILTERS = ["source", "place", "page"] as const;
+const BREAKDOWNS = ["source", "place", "page"] as const;
+const FILTERS = [...BREAKDOWNS, "traffic"] as const;
+type BreakdownKey = (typeof BREAKDOWNS)[number];
 type FilterKey = (typeof FILTERS)[number];
 type Filters = Partial<Record<FilterKey, string>>;
 
 type Row = { label: string; icon: string | null; count: number; share: number; href: string; active: boolean };
-type RecentVisit = Visit & { iso: string; time: string; place: string; source: string; sourceKey: string };
+type RecentVisit = Visit & { iso: string; time: string; place: string; source: string; sourceKey: string; trafficKind: TrafficKind; trafficLabel: string };
 type Day = { label: string; visits: RecentVisit[] };
 type Dashboard = {
   total: number;
   today: number;
   week: number;
+  browserViews: number;
+  automation: number;
   sourceCount: number;
   sources: Row[];
   places: Row[];
@@ -34,6 +40,8 @@ type Dashboard = {
   older: string | null;
   newest: string | null;
   active: { key: FilterKey; label: string; clear: string }[];
+  trafficLinks: { label: string; count: number; href: string; active: boolean }[];
+  clearFiltersHref: string;
   updated: string;
 };
 type Props =
@@ -52,7 +60,16 @@ function placeOf(visit: Visit) {
 
 function classify(visit: Visit) {
   const source = sourceOf(visit);
-  return { ...visit, source: source.label, sourceKey: source.key, place: placeOf(visit), page: visit.path };
+  const trafficKind = trafficOf(visit);
+  return {
+    ...visit,
+    source: source.label,
+    sourceKey: source.key,
+    place: placeOf(visit),
+    page: visit.path,
+    trafficKind,
+    trafficLabel: TRAFFIC_LABELS[trafficKind],
+  };
 }
 type ClassifiedVisit = ReturnType<typeof classify>;
 
@@ -67,11 +84,15 @@ function hrefWith(filters: Filters, key: FilterKey, value: string | null) {
 }
 
 function matches(visit: ClassifiedVisit, filters: Filters, skip?: FilterKey) {
-  return FILTERS.every((key) => key === skip || !filters[key] || visit[key] === filters[key]);
+  return FILTERS.every((key) => {
+    if (key === skip || !filters[key]) return true;
+    if (key === "traffic") return visit.trafficKind === filters.traffic;
+    return visit[key] === filters[key];
+  });
 }
 
 // Each breakdown counts visits matching the other filters, so a selected row keeps its siblings visible.
-function breakdown(visits: ClassifiedVisit[], filters: Filters, key: FilterKey): Row[] {
+function breakdown(visits: ClassifiedVisit[], filters: Filters, key: BreakdownKey): Row[] {
   const counts = new Map<string, number>();
   const icons = new Map<string, string | null>();
   for (const visit of visits) {
@@ -103,6 +124,14 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
   const filtered = visits.filter((visit) => matches(visit, filters));
   const todayKey = dayKey.format(now);
   const yesterdayKey = dayKey.format(now - 86_400_000);
+  const trafficCounts = new Map<TrafficKind, number>();
+  let allTraffic = 0;
+  const automation = filtered.filter((visit) => isAutomationTraffic(visit.trafficKind)).length;
+  for (const visit of visits) {
+    if (!matches(visit, filters, "traffic")) continue;
+    allTraffic++;
+    trafficCounts.set(visit.trafficKind, (trafficCounts.get(visit.trafficKind) ?? 0) + 1);
+  }
 
   const cursor = after ? filtered.findIndex((visit) => visit.id === after) : -1;
   const start = after && cursor < 0 ? filtered.length : cursor + 1;
@@ -123,10 +152,19 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
     });
   }
 
+  const trafficLinks = [null, ...Object.keys(TRAFFIC_LABELS) as TrafficKind[]].map((value) => ({
+    label: value ? TRAFFIC_LABELS[value] : "all",
+    count: value ? trafficCounts.get(value) ?? 0 : allTraffic,
+    href: hrefWith(filters, "traffic", value),
+    active: value === (filters.traffic ?? null),
+  }));
+
   return {
     total: filtered.length,
     today: filtered.filter((visit) => dayKey.format(visit.at) === todayKey).length,
     week: filtered.filter((visit) => visit.at > now - 7 * 86_400_000).length,
+    browserViews: filtered.length - automation,
+    automation,
     sourceCount: new Set(filtered.filter((visit) => visit.sourceKey !== "unknown").map((visit) => visit.source)).size,
     sources: breakdown(visits, filters, "source"),
     places: breakdown(visits, filters, "place"),
@@ -134,11 +172,13 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
     days,
     older: start + visible.length < filtered.length ? ADMIN_PATH + "?" + base : null,
     newest: after ? newest : null,
-    active: FILTERS.filter((key) => filters[key]).map((key) => ({
+    active: BREAKDOWNS.filter((key) => filters[key]).map((key) => ({
       key,
       label: filters[key]!,
       clear: hrefWith(filters, key, null),
     })),
+    trafficLinks,
+    clearFiltersHref: hrefWith({ traffic: filters.traffic }, "source", null),
     updated: clock.format(now).toLowerCase(),
   };
 }
@@ -161,7 +201,7 @@ function Header({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-function Breakdown({ title, kind, rows }: { title: string; kind: FilterKey; rows: Row[] }) {
+function Breakdown({ title, kind, rows }: { title: string; kind: BreakdownKey; rows: Row[] }) {
   return (
     <section className={styles.breakdown} aria-labelledby={`${title}-title`}>
       <h2 id={`${title}-title`}>{title}</h2>
@@ -223,11 +263,71 @@ function SignIn({ error }: { error: boolean }) {
   );
 }
 
+function AddressLookup({ ip }: { ip: string }) {
+  const [result, setResult] = useState<IpLookupResult | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function checkAddress() {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch(LOOKUP_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (response.status === 401) {
+        setError("Your session expired. Sign in again to look up this address.");
+        return;
+      }
+      if (!response.ok) throw new Error("Lookup failed");
+      setResult(await response.json() as IpLookupResult);
+    } catch {
+      setError("The lookup could not finish. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const { location, routing, registration, reverseDns } = result ?? {};
+  const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns">, string, string | null][] = [
+    ["location", "Location estimate · GeoLite2", location ? [location.city, location.country].filter(Boolean).join(", ") + (location.city ? " (city estimate)" : " (country only)") : null],
+    ["routing", "Routing · RIPEstat", routing ? [routing.prefix, ...routing.origins.map(({ asn, holder }) => [`AS${asn}`, holder].filter(Boolean).join(" · "))].join(" / ") : null],
+    ["registration", "Registration · RDAP", registration ? [registration.registry, registration.holder, registration.name, registration.range].filter(Boolean).join(" · ") : null],
+    ["reverseDns", "Reverse DNS", reverseDns ? `${reverseDns.name} (${reverseDns.confirmed === true ? "forward match" : reverseDns.confirmed === false ? "no forward match" : "forward check unavailable"})` : null],
+  ];
+  return (
+    <div className={styles.lookup}>
+      <button type="button" className={styles.chip} disabled={pending} onClick={() => void checkAddress()}>
+        {pending ? "Looking up IP…" : result ? "Refresh IP lookup" : "Look up IP"}
+      </button>
+      <div aria-live="polite">
+        {error && <p className={styles.error}>{error}</p>}
+        {result && (result.public ? (
+          <>
+            <p className={styles.quiet}>Checked <time dateTime={new Date(result.checkedAt).toISOString()}>{new Date(result.checkedAt).toLocaleString("en-CA", { timeZone: ZONE })}</time> Toronto time. Location estimates apply to the network address and may reflect a VPN or proxy.</p>
+            <dl className={styles.details}>
+              {rows.map(([source, label, value]) => (
+                <div key={source}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
+              ))}
+              {location?.dataAsOf && <div><dt>Location data timestamp</dt><dd>{location.dataAsOf}</dd></div>}
+            </dl>
+          </>
+        ) : <p className={styles.quiet}>This address is private or reserved and has no public lookup.</p>)}
+      </div>
+    </div>
+  );
+}
+
 function VisitDetails({ visit }: { visit: RecentVisit }) {
   const missing = "Not recorded";
   const rows = [
     ["Recorded at (UTC)", visit.iso],
     ["Page", visit.path],
+    ["Requested host", visit.requestedHost],
+    ["Traffic", visit.trafficLabel],
     ["Browser-reported referrer", visit.referrer ? visit.referrer + (visit.referrerPath ?? "") : null],
     ["Previous portfolio page", visit.previousPath],
     ["Link tag · utm_source", visit.utmSource],
@@ -235,19 +335,22 @@ function VisitDetails({ visit }: { visit: RecentVisit }) {
     ...(visit.tag ? [["Earlier link tag", visit.tag]] : []),
     ["Connection IP", visit.ip],
     ["Address supplied by", visit.ipSource === "socket" ? "Server connection" : visit.ipSource],
-    ["IP location estimate", [visit.city, visit.region, visit.country].filter(Boolean).join(", ")],
+    ["Location at capture · Vercel estimate", [visit.city, visit.region, visit.country].filter(Boolean).join(", ")],
     ["In-app browser signal", reportedApp(visit.agent)?.label],
     ["Reported user agent", visit.agent],
   ];
   return (
-    <dl className={styles.details}>
-      {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value || missing}</dd></div>)}
-    </dl>
+    <>
+      <dl className={styles.details}>
+        {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value || missing}</dd></div>)}
+      </dl>
+      {visit.ip && <AddressLookup key={visit.ip} ip={visit.ip} />}
+    </>
   );
 }
 
 function Activity({ dashboard }: { dashboard: Dashboard }) {
-  const { total, today, week, sourceCount, sources, places, pages, days, older, newest, active, updated } = dashboard;
+  const { total, today, week, browserViews, automation, sourceCount, sources, places, pages, days, older, newest, active, trafficLinks, clearFiltersHref, updated } = dashboard;
   const router = useRouter();
 
   // Re-run getServerSideProps so new visits appear without a manual reload.
@@ -266,16 +369,33 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
     <>
       <section className={styles.intro}>
         <h1>visits.</h1>
-        <p>up to 2,000 recorded page views from the last 30 days, in toronto time. open a view to inspect its source.</p>
+        <p>recorded browser views and automated requests from the last 30 days, in toronto time. browser interaction is an early input signal.</p>
         <p className={styles.live}><span aria-hidden="true" />updated {updated}{!newest && " · refreshes every 30 seconds while browsing the list"}</p>
       </section>
 
       <dl className={styles.stats}>
-        <div><dt>views</dt><dd>{total}</dd></div>
+        <div><dt>showing</dt><dd>{total}</dd></div>
+        <div><dt>browser views</dt><dd>{browserViews}</dd></div>
+        <div><dt>automation signals</dt><dd>{automation}</dd></div>
         <div><dt>this week</dt><dd>{week}</dd></div>
         <div><dt>today</dt><dd>{today}</dd></div>
         <div><dt>sources</dt><dd>{sourceCount}</dd></div>
       </dl>
+
+      <div className={styles.filters} aria-label="Traffic type">
+        <span>traffic</span>
+        {trafficLinks.map((link) => (
+          <Link
+            key={link.label}
+            href={link.href}
+            scroll={false}
+            className={styles.chip}
+            aria-current={link.active ? "true" : undefined}
+          >
+            {link.label} · {link.count}
+          </Link>
+        ))}
+      </div>
 
       {active.length > 0 && (
         <div className={styles.filters} aria-label="Active filters">
@@ -286,7 +406,7 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
               <FiX aria-label={`Remove ${filter.key} filter`} />
             </Link>
           ))}
-          <Link href={ADMIN_PATH} scroll={false} className={styles.clearAll}>clear</Link>
+          <Link href={clearFiltersHref} scroll={false} className={styles.clearAll}>clear</Link>
         </div>
       )}
 
@@ -313,6 +433,7 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
                           {visit.path}
                         </span>
                         <span className={styles.visitMeta}>
+                          <span className={styles.metaItem}>{visit.trafficLabel}</span>
                           <span className={styles.metaItem}>
                             <span className={styles.icon}><PlaceIcon country={visit.country} /></span>
                             {visit.place}
@@ -333,7 +454,7 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
           ))
         ) : (
           <p className={styles.quiet}>
-            {newest ? "no older views remain." : active.length ? "no views match these filters." : "new views will show up here."}
+            {newest ? "no older records remain." : active.length ? "no records match these filters." : "new traffic will show up here."}
           </p>
         )}
         <nav className={styles.pager} aria-label="Visit history">
@@ -403,6 +524,7 @@ export const getServerSideProps = (async ({ req, res, query }) => {
     const value = query[key];
     if (typeof value === "string" && value.length <= 200) filters[key] = value;
   }
+  if (filters.traffic && !Object.hasOwn(TRAFFIC_LABELS, filters.traffic)) delete filters.traffic;
 
   let dashboard: Dashboard | null = null;
   if (hasVisitStore()) {

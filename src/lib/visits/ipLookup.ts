@@ -1,0 +1,254 @@
+import { Resolver } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+
+const TIMEOUT_MS = 6_000;
+const RIPESTAT = "https://stat.ripe.net/data";
+const BOOTSTRAP_MS = 24 * 60 * 60 * 1000;
+
+export type LookupSource = "location" | "routing" | "registration" | "reverseDns";
+export interface IpLookupResult {
+  ip: string;
+  checkedAt: number;
+  /** False for private, local, documentation and other special-purpose addresses. They have no public records. */
+  public: boolean;
+  /** MaxMind GeoLite2 through RIPEstat. City is null when GeoLite2 only places the address in a country. */
+  location: { country: string; city: string | null; network: string | null; dataAsOf: string | null } | null;
+  /** The announced BGP prefix that contains the address, and the networks that originate it. */
+  routing: { prefix: string; origins: { asn: number; holder: string | null }[] } | null;
+  /** The address block's RDAP record. Holder is the registrant organization, or the registry's description line. */
+  registration: { registry: string; url: string; name: string | null; holder: string | null; range: string | null } | null;
+  /** The PTR name and whether it resolves back to the address. Null means the forward check did not finish. */
+  reverseDns: { name: string; confirmed: boolean | null } | null;
+  /** Sources that failed or timed out. Their fields are null. */
+  unavailable: LookupSource[];
+}
+
+type Family = "ipv4" | "ipv6";
+const familyOf = (ip: string): Family => (isIP(ip) === 6 ? "ipv6" : "ipv4");
+
+function blockList(family: Family, cidrs: unknown[]) {
+  const list = new BlockList();
+  for (const cidr of cidrs) {
+    const match = typeof cidr === "string" ? /^([0-9a-f:.]+)\/(\d{1,3})$/i.exec(cidr) : null;
+    const bits = Number(match?.[2]);
+    if (match && isIP(match[1]) && familyOf(match[1]) === family && bits <= (family === "ipv6" ? 128 : 32)) {
+      list.addSubnet(match[1], bits, family);
+    }
+  }
+  return list;
+}
+
+// IANA special-purpose blocks that are not globally reachable, plus multicast and reserved space.
+const NOT_PUBLIC = {
+  ipv4: blockList("ipv4", [
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+    "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
+  ]),
+  ipv6: blockList("ipv6", [
+    "::/127", "::ffff:0:0/96", "64:ff9b:1::/48", "100::/64", "2001:db8::/32", "3fff::/20", "fc00::/7", "fe80::/10", "ff00::/8",
+  ]),
+};
+
+/** The canonical form of a stored address, or null when the value is not a single IP address. */
+export function lookupAddress(value: unknown) {
+  if (typeof value !== "string" || value.length > 45 || value.includes("%")) return null;
+  const family = isIP(value);
+  if (family === 4) return value;
+  if (family !== 6) return null;
+  const ip = new URL(`http://[${value}]`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(ip);
+  if (!mapped) return ip;
+  const high = parseInt(mapped[1], 16);
+  const low = parseInt(mapped[2], 16);
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+}
+
+export function isPublicAddress(ip: string) {
+  const family = familyOf(ip);
+  return !NOT_PUBLIC[family].check(ip, family);
+}
+
+const text = (value: unknown, max = 160) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
+const record = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : {});
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const countryCode = (value: unknown) => (typeof value === "string" && /^[A-Z]{2}$/.test(value) ? value : null);
+
+/** Registries can refer a query to another known registry. Fixed API endpoints cannot redirect. */
+async function getJson(url: string, accept: string, signal: AbortSignal, hops = 0): Promise<{ body: unknown; url: string } | null> {
+  const response = await fetch(url, { headers: { accept }, redirect: "manual", signal });
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    const next = location ? new URL(location, url) : null;
+    if (!next || !registryUrl(next) || hops === 0) throw new Error("Unexpected redirect");
+    return getJson(next.href, accept, signal, hops - 1);
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return { body: await response.json(), url };
+}
+
+async function ripestat(endpoint: string, ip: string, signal: AbortSignal) {
+  const url = `${RIPESTAT}/${endpoint}/data.json?resource=${encodeURIComponent(ip)}&sourceapp=advay-portfolio`;
+  const body = record((await getJson(url, "application/json", signal))?.body);
+  if (body.status !== "ok") throw new Error(`RIPEstat ${endpoint} failed`);
+  return record(body.data);
+}
+
+async function geoLite(ip: string, signal: AbortSignal): Promise<IpLookupResult["location"]> {
+  const data = await ripestat("maxmind-geo-lite", ip, signal);
+  const best = list(record(list(data.located_resources)[0]).locations).map(record)
+    .filter((place) => countryCode(place.country))
+    .sort((a, b) => Number(b.covered_percentage) - Number(a.covered_percentage))[0];
+  if (!best) return null;
+  return {
+    country: best.country as string,
+    city: text(best.city, 80),
+    network: text(list(best.resources)[0], 50),
+    dataAsOf: text(data.result_time, 30),
+  };
+}
+
+async function routing(ip: string, signal: AbortSignal): Promise<IpLookupResult["routing"]> {
+  const data = await ripestat("prefix-overview", ip, signal);
+  const prefix = text(data.resource, 50);
+  if (data.announced !== true || !prefix) return null;
+  const origins = list(data.asns).map(record).filter((origin) => Number.isSafeInteger(origin.asn))
+    .map((origin) => ({ asn: origin.asn as number, holder: text(origin.holder) }));
+  return { prefix, origins };
+}
+
+type Bootstrap = { refreshAt: number; services: Promise<[BlockList, string][]> };
+const bootstraps = new Map<Family, Bootstrap>();
+
+/** IANA's RDAP bootstrap file maps each allocated block to the regional internet registry that holds it. */
+function rdapServices(family: Family) {
+  const cached = bootstraps.get(family);
+  if (cached && Date.now() < cached.refreshAt) return cached.services;
+  const entry: Bootstrap = {
+    refreshAt: Infinity,
+    services: getJson(`https://data.iana.org/rdap/${family}.json`, "application/json", AbortSignal.timeout(TIMEOUT_MS))
+      .then((file) => list(record(file?.body).services).flatMap((service) => {
+        const [cidrs, urls] = list(service);
+        const base = list(urls).find((url): url is string => typeof url === "string" && URL.canParse(url) && registryUrl(new URL(url)));
+        return base ? [[blockList(family, list(cidrs)), base.endsWith("/") ? base : base + "/"] as [BlockList, string]] : [];
+      }))
+      .then((services) => {
+        if (!services.length) throw new Error("Empty RDAP bootstrap");
+        entry.refreshAt = Date.now() + BOOTSTRAP_MS;
+        return services;
+      }).catch((error: unknown) => {
+        entry.refreshAt = Date.now() + 5 * 60 * 1000;
+        throw error;
+      }),
+  };
+  bootstraps.set(family, entry);
+  return entry.services;
+}
+
+const REGISTRIES: Record<string, string> = {
+  "rdap.arin.net": "ARIN", "rdap.db.ripe.net": "RIPE NCC", "rdap.apnic.net": "APNIC", "rdap.lacnic.net": "LACNIC",
+  "rdap.afrinic.net": "AFRINIC", "rdap.registro.br": "Registro.br", "krnic.rdap.apnic.net": "KRNIC", "twnic.rdap.apnic.net": "TWNIC",
+};
+
+function registryUrl(url: URL) {
+  return url.protocol === "https:" && !url.port && !url.username && !url.password
+    && Object.hasOwn(REGISTRIES, url.hostname);
+}
+
+type Entity = { roles: string[]; kind: string | null; name: string | null; entities: Entity[] };
+function entities(value: unknown): Entity[] {
+  return list(value).map(record).map((entity) => {
+    const card = list(list(entity.vcardArray)[1]).map(list);
+    const field = (name: string) => text(card.find((property) => property[0] === name)?.[3]);
+    return { roles: list(entity.roles).filter((role): role is string => typeof role === "string"), kind: field("kind"), name: field("fn"), entities: entities(entity.entities) };
+  });
+}
+
+/** The registrant organization, searching nested entities the way ARIN nests a customer under its ISP. */
+function registrant(found: Entity[]): string | null {
+  const direct = found.find((entity) => entity.roles.includes("registrant") && entity.kind === "org" && entity.name);
+  return direct?.name ?? found.map((entity) => registrant(entity.entities)).find(Boolean) ?? null;
+}
+
+async function registration(ip: string, signal: AbortSignal): Promise<IpLookupResult["registration"]> {
+  const family = familyOf(ip);
+  const base = (await rdapServices(family)).find(([ranges]) => ranges.check(ip, family))?.[1];
+  if (!base) return null;
+  const found = await getJson(`${base}ip/${ip}`, "application/rdap+json", signal, 3);
+  const body = record(found?.body);
+  if (!found || body.objectClassName !== "ip network") return null;
+  const cidrs = list(body.cidr0_cidrs).map(record)
+    .map((cidr) => `${String(cidr.v4prefix ?? cidr.v6prefix ?? "").toLowerCase()}/${Number(cidr.length)}`)
+    .filter((cidr) => isIP(cidr.split("/")[0]));
+  const start = text(body.startAddress, 45);
+  const end = text(body.endAddress, 45);
+  // RIPE publishes descr lines as untitled remarks, and APNIC titles them "description".
+  const description = list(body.remarks).map(record)
+    .filter((remark) => remark.title === undefined || /^description$/i.test(String(remark.title)))
+    .flatMap((remark) => list(remark.description)).map((line) => text(line)).find(Boolean) ?? null;
+  const host = new URL(found.url).hostname;
+  return {
+    registry: REGISTRIES[host] ?? host,
+    url: found.url,
+    name: text(body.name, 80),
+    holder: registrant(entities(body.entities)) ?? description,
+    range: cidrs.length === 1 ? cidrs[0] : start && end ? `${start} – ${end}` : null,
+  };
+}
+
+const NO_RECORD = new Set(["ENOTFOUND", "ENODATA"]);
+const code = (error: unknown) => record(error).code;
+
+/** A PTR name is set by whoever controls the reverse zone, so it only counts as confirmed when it resolves back. */
+async function reverseDns(ip: string, signal: AbortSignal): Promise<IpLookupResult["reverseDns"]> {
+  signal.throwIfAborted();
+  const resolver = new Resolver({ timeout: 1_500, tries: 2 });
+  const cancel = () => resolver.cancel();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const name = await resolver.reverse(ip).then((names) => text(names[0], 253), (error: unknown) => {
+      if (NO_RECORD.has(code(error) as string)) return null;
+      throw error;
+    });
+    if (!name) return null;
+    const confirmed = await (familyOf(ip) === "ipv6" ? resolver.resolve6(name) : resolver.resolve4(name)).then(
+      (addresses) => addresses.some((address) => lookupAddress(address) === ip),
+      (error: unknown) => (NO_RECORD.has(code(error) as string) ? false : null),
+    );
+    return { name, confirmed };
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+/** Look up a recorded address in public sources. Each source can fail on its own without hiding the others. */
+export async function lookupIp(value: unknown): Promise<IpLookupResult | null> {
+  const ip = lookupAddress(value);
+  if (!ip) return null;
+  const checkedAt = Date.now();
+  if (!isPublicAddress(ip)) {
+    return { ip, checkedAt, public: false, location: null, routing: null, registration: null, reverseDns: null, unavailable: [] };
+  }
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const [location, route, registry, ptr] = await Promise.allSettled([
+    geoLite(ip, signal), routing(ip, signal), registration(ip, signal), reverseDns(ip, signal),
+  ]);
+  const unavailable: LookupSource[] = [];
+  function settled<T>(source: LookupSource, result: PromiseSettledResult<T>) {
+    if (result.status === "fulfilled") return result.value;
+    unavailable.push(source);
+    return null;
+  }
+  return {
+    ip, checkedAt, public: true,
+    location: settled("location", location),
+    routing: settled("routing", route),
+    registration: settled("registration", registry),
+    reverseDns: settled("reverseDns", ptr),
+    unavailable,
+  };
+}

@@ -1,14 +1,42 @@
 import Image from "next/image";
+import Head from "next/head";
 import Link from "next/link";
 import { FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import PreviewLink from "@/components/PreviewLink";
 import SiteHistoryTrigger from "@/components/SiteHistoryTrigger";
 import { current, previous } from "@/lib/experience";
+import { HOME_TITLE, SITE_NAME, pageUrl } from "@/lib/site";
+
+const home = pageUrl("/");
+const homeProfile = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": `${home}#website`, url: home, name: SITE_NAME, alternateName: "advay.ca" },
+    {
+      "@type": "ProfilePage",
+      "@id": `${home}#profile`,
+      url: home,
+      name: HOME_TITLE,
+      isPartOf: { "@id": `${home}#website` },
+      mainEntity: {
+        "@type": "Person",
+        "@id": `${home}#advay`,
+        name: SITE_NAME,
+        url: home,
+        image: pageUrl("/icons/me.png"),
+        sameAs: ["https://github.com/advayc", "https://www.linkedin.com/in/advay/", "https://x.com/advay_c"],
+      },
+    },
+  ],
+};
 
 export default function Home() {
   return (
     <SiteLayout>
+      <Head>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeProfile) }} />
+      </Head>
       <section className="introduction" aria-labelledby="intro-heading">
         <div className="intro-top">
           <div>

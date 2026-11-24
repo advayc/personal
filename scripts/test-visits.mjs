@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
+import { browserTraffic, isAutomationTraffic, trafficOf } from "../src/lib/visits/traffic.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
+import { lookupAddress, lookupIp } from "../src/lib/visits/ipLookup.ts";
 import { campaignTag, publicReferrerPath, referringDomain } from "../src/lib/visits/shared.ts";
 import { sourceOf } from "../src/lib/visits/source.ts";
 
 for (const [host, key] of [
   ["www.linkedin.com", "linkedin"], ["lnkd.in", "linkedin"], ["github.com", "github"],
   ["mobile.twitter.com", "x"], ["t.co", "x"], ["x.com", "x"],
-  ["l.instagram.com", "instagram"], ["com.instagram.android", "instagram"],
+  ["l.instagram.com", "instagram"], ["android-app://com.instagram.android", "instagram"],
   ["scholar.google.ca", "scholar"], ["news.google.com", "googlenews"], ["gemini.google.com", "gemini"],
   ["github.com.example.org", "other"], ["google.example.org", "other"],
 ]) {
@@ -34,4 +37,64 @@ assert.equal(connectionIp("203.0.113.8, 198.51.100.1", null, true), "203.0.113.8
 assert.equal(connectionIp("garbage, 198.51.100.1", null, true), "198.51.100.1");
 assert.equal(connectionIp("not-an-ip", "203.0.113.8", false), "203.0.113.8");
 assert.equal(connectionIp('{"ip":"1.1.1.1"}', null, true), null);
-console.log("PASS: source evidence, social platforms, in-app signals, missing and legacy data, and referrer sanitization.");
+assert.equal(lookupAddress("::ffff:808:808"), "8.8.8.8");
+assert.equal(lookupAddress("0:0:0:0:0:ffff:8.8.8.8"), "8.8.8.8");
+assert.equal(lookupAddress("fe80::1%en0"), null);
+assert.equal(await lookupIp("example.com"), null);
+assert.equal((await lookupIp("::ffff:127.0.0.1")).public, false);
+const googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+assert.equal(reportedAutomation(googlebot), true);
+assert.equal(reportedAutomation("Twitterbot/1.0"), true);
+assert.equal(reportedAutomation("curl/8.0.1"), true);
+assert.equal(reportedAutomation(chrome), false);
+assert.equal(reportedAutomation(""), false);
+
+assert.equal(browserTraffic({ interacted: true }), "interaction");
+assert.equal(browserTraffic({ interacted: true, webdriver: true }), "webdriver");
+assert.equal(browserTraffic({ interacted: "true", webdriver: "true" }), "browser");
+assert.equal(browserTraffic(undefined), "browser");
+assert.equal(trafficOf({}), "legacy");
+assert.equal(trafficOf({ traffic: "human" }), "legacy");
+assert.equal(isAutomationTraffic("interaction"), false);
+assert.equal(isAutomationTraffic("browser"), false);
+assert.equal(isAutomationTraffic("legacy"), false);
+assert.equal(isAutomationTraffic("bot"), true);
+assert.equal(isAutomationTraffic("google"), true);
+assert.equal(isAutomationTraffic("webdriver"), true);
+
+assert.equal(isDocumentRequest("GET", new Headers()), true);
+assert.equal(isDocumentRequest("GET", new Headers({ "sec-fetch-dest": "document", accept: "text/html" })), true);
+for (const headers of [
+  { "sec-purpose": "prefetch;prerender" },
+  { "x-nextjs-data": "1" },
+  { "next-router-prefetch": "1" },
+  { "sec-fetch-dest": "empty" },
+  { accept: "application/json" },
+]) {
+  assert.equal(isDocumentRequest("GET", new Headers(headers)), false);
+}
+assert.equal(isDocumentRequest("HEAD", new Headers()), false);
+
+const fetchBefore = globalThis.fetch;
+let feedCalls = 0;
+try {
+  globalThis.fetch = async (url) => {
+    feedCalls++;
+    assert.equal(url, "https://developers.google.com/static/crawling/ipranges/common-crawlers.json");
+    return Response.json({ prefixes: [{ ipv4Prefix: "192.0.2.0/24" }, { ipv6Prefix: "2001:db8::/48" }] });
+  };
+  assert.equal(await isVerifiedGoogleCrawler(chrome, "192.0.2.1"), false);
+  assert.equal(await isVerifiedGoogleCrawler(googlebot, null), false);
+  assert.equal(feedCalls, 0);
+  assert.deepEqual(await Promise.all([
+    isVerifiedGoogleCrawler(googlebot, "192.0.2.1"),
+    isVerifiedGoogleCrawler(googlebot, "2001:db8::1"),
+    isVerifiedGoogleCrawler(googlebot, "198.51.100.1"),
+  ]), [true, true, false]);
+  assert.equal(feedCalls, 1);
+} finally {
+  globalThis.fetch = fetchBefore;
+}
+console.log("PASS: visit attribution, evidence sanitization, traffic signals, document filtering, and Google crawler range matching.");

@@ -375,8 +375,6 @@ export default function Resume() {
           content="Advay Chandorkar, Full Stack Developer, Computer Engineering, Queen's University, Toronto, Kingston, Canada, Seva Eats, NeurotechUofT, VEX Robotics"
         />
         <meta name="author" content="Advay Chandorkar" />
-        <meta name="robots" content="index, follow" />
-        <link rel="canonical" href="https://advayc.ca/" />
         <link rel="icon" href="/favicon.png" />
         <meta name="theme-color" content="#171717" />
         <meta property="og:type" content="website" />

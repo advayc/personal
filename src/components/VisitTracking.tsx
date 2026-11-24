@@ -1,63 +1,137 @@
 import { useEffect, useRef } from "react";
-import { campaignTag, COLLECT_PATH, isPortfolioPage, OWN_HOSTS, publicReferrerPath, referringDomain } from "@/lib/visits/shared";
+import { browserOptsOut, campaignTag, COLLECT_PATH, isPortfolioPage, landingReferrerEvidence } from "@/lib/visits/shared";
 
 function landingEvidence(url: URL) {
-  if (!document.referrer) return {};
-  try {
-    const from = new URL(document.referrer);
-    if (!["https:", "http:", "android-app:"].includes(from.protocol) || !from.hostname) return {};
-    const referrer = referringDomain(from.hostname, url.hostname);
-    if (referrer) return { referrer, referrerPath: publicReferrerPath(referrer, from.pathname) };
-    const host = from.hostname.toLowerCase().replace(/^www\./, "");
-    if (host === url.hostname.toLowerCase().replace(/^www\./, "") || OWN_HOSTS.includes(host)) {
-      return { internal: true, previousPath: isPortfolioPage(from.pathname) ? from.pathname : null };
-    }
-  } catch { /* Referrers can be empty or redacted. */ }
-  return {};
+  return landingReferrerEvidence(document.referrer, url.hostname);
+}
+
+const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
+
+type View = {
+  path: string;
+  id?: string;
+  visible: boolean;
+  reported: boolean;
+  interacted: boolean;
+  evidence: ReturnType<typeof landingEvidence>;
+  receipt?: string;
+  upgradeSent?: boolean;
+  flush?: () => void;
+};
+
+async function postVisit(payload: Record<string, unknown>, retry: boolean) {
+  const body = JSON.stringify(payload);
+  const send = () => browserOptsOut() ? Promise.resolve(null) : fetch(COLLECT_PATH, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    keepalive: true,
+  }).catch(() => null);
+  const retryUntil = Date.now() + 10_000;
+  const response = await send();
+  if (!retry || (response && response.status < 500)) return response;
+  await new Promise<void>((resolve) => window.setTimeout(resolve, 1000));
+  return Date.now() < retryUntil ? send() : null;
 }
 
 export default function VisitTracking({ page, eligible }: { page: string; eligible: boolean }) {
-  const route = useRef<{ path: string; reported: boolean; evidence: ReturnType<typeof landingEvidence> } | null>(null);
+  const route = useRef<View | null>(null);
+  const pathname = page.split(/[?#]/, 1)[0];
+
   useEffect(() => {
-    const privacy = navigator as Navigator & { globalPrivacyControl?: boolean };
-    if (privacy.globalPrivacyControl || navigator.doNotTrack === "1" || navigator.webdriver) return;
+    if (browserOptsOut()) return;
 
     const url = new URL(window.location.href);
     const path = url.pathname;
     if (route.current?.path !== path) {
-      const previous = route.current?.path;
+      const previous = route.current;
+      previous?.flush?.();
       route.current = {
-        path, reported: false,
-        evidence: previous ? { internal: true, previousPath: isPortfolioPage(previous) ? previous : null } : landingEvidence(url),
+        path,
+        id: globalThis.crypto?.randomUUID?.(),
+        visible: false,
+        reported: false,
+        interacted: false,
+        evidence: previous ? {
+          internal: true,
+          previousPath: isPortfolioPage(previous.path) ? previous.path : null,
+        } : landingEvidence(url),
       };
     }
-    const view = route.current;
-    if (!eligible || !isPortfolioPage(path) || view.reported) return;
+    const current = route.current;
+    if (!eligible || !isPortfolioPage(path)) return;
 
-    function track() {
-      if (document.visibilityState !== "visible" || view.reported) return;
-      view.reported = true;
-      const eventId = globalThis.crypto?.randomUUID?.();
-      const body = JSON.stringify({
-        path, ...view.evidence, eventId,
+    const webdriver = navigator.webdriver === true;
+    let timer: number | undefined;
+
+    function upgrade() {
+      if (!current.id || !current.interacted || !current.receipt || current.upgradeSent) return;
+      current.upgradeSent = true;
+      void postVisit({ path, eventId: current.id, interactionReceipt: current.receipt }, true);
+    }
+
+    function send() {
+      if (current.reported || !current.visible) return;
+      current.reported = true;
+      const requestReceipt = Boolean(current.id) && !current.interacted && !webdriver;
+      void postVisit({
+        path, ...current.evidence, eventId: current.id, requestReceipt,
         utmSource: campaignTag(url.searchParams.get("utm_source")),
         refTag: campaignTag(url.searchParams.get("ref")),
+        signals: { interacted: current.interacted, webdriver },
+      }, Boolean(current.id)).then(async (response) => {
+        if (!requestReceipt || response?.status !== 200) return;
+        const result = await response.json().catch(() => null);
+        if (typeof result?.receipt !== "string") return;
+        current.receipt = result.receipt;
+        upgrade();
       });
-      const send = () => fetch(COLLECT_PATH, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-        keepalive: true,
-      });
-      const retry = () => {
-        if (eventId) window.setTimeout(() => { void send().catch(() => {}); }, 1000);
-      };
-      void send().then((response) => { if (response.status >= 500) retry(); }, retry);
     }
-    track();
-    document.addEventListener("visibilitychange", track);
-    return () => document.removeEventListener("visibilitychange", track);
-  }, [page, eligible]);
+
+    function onInput(event: Event) {
+      if (!event.isTrusted || document.visibilityState !== "visible" || window.location.pathname !== path || browserOptsOut()) return;
+      current.interacted = true;
+      current.visible = true;
+      stopInput();
+      if (current.reported) upgrade();
+      else send();
+    }
+
+    function stopInput() {
+      for (const event of INPUT_EVENTS) document.removeEventListener(event, onInput, true);
+    }
+
+    function onVisibility() {
+      if (document.visibilityState !== "visible") {
+        send();
+      } else if (!current.reported) {
+        current.visible = true;
+        if (webdriver) send();
+        else timer ??= window.setTimeout(send, 0);
+      }
+    }
+
+    function onPageHide() {
+      send();
+    }
+
+    function stopObserving() {
+      window.clearTimeout(timer);
+      stopInput();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    }
+
+    current.flush = onPageHide;
+    if (!webdriver && !current.interacted) {
+      for (const event of INPUT_EVENTS) document.addEventListener(event, onInput, { capture: true, passive: true });
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    onVisibility();
+
+    return stopObserving;
+  }, [pathname, eligible]);
 
   return null;
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { browserOptsOut } from '@/lib/visits/shared';
 
 interface HitCounterProps {
   id: string;
@@ -9,80 +10,111 @@ interface HitCounterProps {
   showLabel?: boolean;
 }
 
-const inflight = new Map<string, Promise<number | null>>();
+const READ_CACHE_MS = 15_000;
+const recentHits = new Map<string, { hits: number; expiresAt: number }>();
+const inflight = new Map<string, { increment: boolean; request: Promise<number | null> }>();
 
 async function resolveHits(id: string, increment: boolean): Promise<number | null> {
-  const cacheKey = `${id}:${increment ? 'hit' : 'count'}`;
-  const existing = inflight.get(cacheKey);
-  if (existing) return existing;
+  const pending = inflight.get(id);
+  if (pending && (pending.increment || !increment)) {
+    const hits = await pending.request;
+    return hits === null && pending.increment && !increment ? resolveHits(id, false) : hits;
+  }
+
+  const cached = recentHits.get(id);
+  if (!increment && cached && cached.expiresAt > Date.now()) return cached.hits;
+  if (increment) recentHits.delete(id);
 
   const request = (async () => {
     try {
       const endpoint = increment ? `/api/hit?id=${encodeURIComponent(id)}` : `/api/count?id=${encodeURIComponent(id)}`;
       const res = await fetch(endpoint, {
-        method: 'GET',
+        method: increment ? 'POST' : 'GET',
         cache: 'no-store',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        keepalive: increment,
       });
-      if (!res.ok) return null;
-      const json = await res.json();
-      return typeof json.hits === 'number' ? json.hits : null;
+      if (!res.ok || res.status === 204) return null;
+      const { hits }: { hits?: unknown } = await res.json();
+      return typeof hits === 'number' && Number.isSafeInteger(hits) && hits >= 0 ? hits : null;
     } catch {
       return null;
-    } finally {
-      inflight.delete(cacheKey);
     }
-  })();
+  })().then((hits) => {
+    if (inflight.get(id)?.request === request) {
+      inflight.delete(id);
+      if (hits !== null) recentHits.set(id, { hits, expiresAt: Date.now() + READ_CACHE_MS });
+    }
+    return hits;
+  });
 
-  inflight.set(cacheKey, request);
+  inflight.set(id, { increment, request });
   return request;
 }
 
+function reserveSessionHit(id: string) {
+  try {
+    const key = `hit-recorded-${id}`;
+    if (sessionStorage.getItem(key)) return false;
+    // A response can be lost after the upstream increment succeeds. Do not retry a write in this tab session.
+    sessionStorage.setItem(key, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFetchOnly = false, variant = 'default', fontFamily, showLabel = true }) => {
-  const [hits, setHits] = useState<number | null | undefined>(undefined);
+  const [result, setResult] = useState<{ id: string; hits: number | null }>();
+  const hits = result?.id === id ? result.hits : undefined;
 
   useEffect(() => {
     let cancelled = false;
-    const sessionKey = `hit-recorded-${id}`;
+    let started = false;
+    let cancelScheduled: (() => void) | undefined;
+    const page = document as Document & { prerendering?: boolean };
+    const isVisible = () => page.visibilityState === 'visible' && !page.prerendering;
 
-    const load = async () => {
-      let value: number | null = null;
+    async function load() {
+      cancelScheduled = undefined;
+      if (cancelled || started || !isVisible()) return;
+      started = true;
+      stopWaiting();
 
-      if (process.env.NODE_ENV !== 'development' && !initiallyFetchOnly) {
-        try {
-          if (!sessionStorage.getItem(sessionKey)) {
-            value = await resolveHits(id, true);
-            if (value != null) sessionStorage.setItem(sessionKey, '1');
-          }
-        } catch { /* With blocked storage, only read the counter. */ }
-      }
-
-      if (value == null) {
-        value = await resolveHits(id, false);
-      }
-
-      if (!cancelled) setHits(value);
-    };
-
-    const schedule = () => { if (!cancelled) void load(); };
-
-    if (typeof window.requestIdleCallback === 'function') {
-      const idleId = window.requestIdleCallback(schedule, { timeout: 2000 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback(idleId);
-      };
+      const increment = process.env.NODE_ENV !== 'development' && !initiallyFetchOnly
+        && !browserOptsOut() && !navigator.webdriver && reserveSessionHit(id);
+      const first = await resolveHits(id, increment);
+      const value = first ?? (increment ? await resolveHits(id, false) : null);
+      if (!cancelled) setResult({ id, hits: value });
     }
 
-    const timeoutId = setTimeout(schedule, 100);
+    function schedule() {
+      if (cancelled || started || cancelScheduled || !isVisible()) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        const idleId = window.requestIdleCallback(() => { void load(); }, { timeout: 2000 });
+        cancelScheduled = () => window.cancelIdleCallback(idleId);
+      } else {
+        const timeoutId = window.setTimeout(() => { void load(); }, 100);
+        cancelScheduled = () => window.clearTimeout(timeoutId);
+      }
+    }
+
+    function stopWaiting() {
+      page.removeEventListener('visibilitychange', schedule);
+      page.removeEventListener('prerenderingchange', schedule);
+    }
+
+    page.addEventListener('visibilitychange', schedule);
+    page.addEventListener('prerenderingchange', schedule);
+    schedule();
     return () => {
       cancelled = true;
-      clearTimeout(timeoutId);
+      cancelScheduled?.();
+      stopWaiting();
     };
   }, [id, initiallyFetchOnly]);
 
   const count = hits === undefined ? '…' : hits === null ? '—' : hits.toLocaleString('en-US');
-  const label = hits === undefined ? 'Loading view count' : hits === null ? 'View count unavailable' : `Recorded views: ${count}`;
+  const label = hits === undefined ? 'Loading visit count' : hits === null ? 'Visit count unavailable' : `Recorded visits: ${count}`;
 
   if (variant === 'hero') {
     return (
@@ -91,7 +123,7 @@ const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFe
         aria-label={label}
         style={fontFamily ? { fontFamily } : undefined}
       >
-        <span className="text-primary text-base sm:text-base">views —</span>
+        <span className="text-primary text-base sm:text-base">visits —</span>
         <span
           className="font-bold text-base sm:text-base tabular-nums transition duration-200 hover:underline"
           style={{
@@ -113,7 +145,7 @@ const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFe
       aria-label={label}
       style={fontFamily ? { fontFamily } : undefined}
     >
-      {showLabel && <span className="opacity-70">views</span>}
+      {showLabel && <span className="opacity-70">visits</span>}
       <span
         className="tabular-nums font-semibold transition duration-200 hover:underline"
         style={{

@@ -1,11 +1,40 @@
 import type { Visit } from "./shared";
 
-// Referring hosts (including Android app referrers) mapped to a source key and display name.
-const SOURCES: [RegExp, string, string][] = [
-  [/(^|\.)(linkedin\.com|lnkd\.in)$|^com\.linkedin\.android$/, "linkedin", "LinkedIn"],
+// Snapshot of https://www.google.com/supported_domains, excluding the leading '.google.'.
+const GOOGLE_DOMAINS = new Set(`
+  com ad ae com.af com.ag al am co.ao com.ar as at com.au az ba
+  com.bd be bf bg com.bh bi bj com.bn com.bo com.br bs bt co.bw by
+  com.bz ca cd cf cg ch ci co.ck cl cm cn com.co co.cr com.cu
+  cv com.cy cz de dj dk dm com.do dz com.ec ee com.eg es com.et
+  fi com.fj fm fr ga ge gg com.gh com.gi gl gm gr com.gt gy
+  com.hk hn hr ht hu co.id ie co.il im co.in iq is it je
+  com.jm jo co.jp co.ke com.kh ki kg co.kr com.kw kz la com.lb li lk
+  co.ls lt lu lv com.ly co.ma md me mg mk ml com.mm mn com.mt
+  mu mv mw com.mx com.my co.mz com.na com.ng com.ni ne nl no com.np nr
+  nu co.nz com.om com.pa com.pe com.pg com.ph com.pk pl pn com.pr ps pt com.py
+  com.qa ro ru rw com.sa com.sb sc se com.sg sh si sk com.sl sn
+  so sm sr st com.sv td tg co.th com.tj tl tm tn to com.tr
+  tt com.tw co.tz com.ua co.ug co.uk com.uy co.uz com.vc co.ve co.vi com.vn vu ws
+  rs co.za co.zm co.zw cat
+`.trim().split(/\s+/).map((suffix) => `google.${suffix}`));
+
+function isGoogleWebHost(host: string) {
+  const domain = host.replace(/^www\./, "");
+  // Google also documents google.ng as a regional Search host.
+  return domain === "google.ng" || GOOGLE_DOMAINS.has(domain);
+}
+
+type DomainRule = RegExp | ((host: string) => boolean);
+const SOURCES: [DomainRule, string, string][] = [
+  [/(^|\.)(linkedin\.com|lnkd\.in)$/, "linkedin", "LinkedIn"],
   [/(^|\.)github\.com$/, "github", "GitHub"],
-  [/(^|\.)(x\.com|twitter\.com|t\.co)$|^com\.twitter\.android$/, "x", "X / Twitter"],
-  [/^mail\.google\.com$|^com\.google\.android\.gm$/, "gmail", "gmail"],
+  [/(^|\.)(x\.com|twitter\.com|t\.co)$/, "x", "X / Twitter"],
+  [/^mail\.google\.com$/, "gmail", "gmail"],
+  [/^drive\.google\.com$/, "googledrive", "google drive"],
+  [/^docs\.google\.com$/, "googledocs", "google workspace editors"],
+  [/^sites\.google\.com$/, "googlesites", "google sites"],
+  [/^chat\.google\.com$/, "googlechat", "google chat"],
+  [/^(?:maps\.google\.com|maps\.app\.goo\.gl)$/, "googlemaps", "google maps"],
   [/(^|\.)bing\.com$/, "bing", "bing"],
   [/(^|\.)duckduckgo\.com$/, "duckduckgo", "duckduckgo"],
   [/(^|\.)search\.brave\.com$/, "brave", "brave search"],
@@ -15,18 +44,18 @@ const SOURCES: [RegExp, string, string][] = [
   [/(^|\.)startpage\.com$/, "startpage", "startpage"],
   [/(^|\.)naver\.com$/, "naver", "naver"],
   [/(^|\.)baidu\.com$/, "baidu", "baidu"],
-  [/(^|\.)news\.google\.com$/, "googlenews", "google news"],
+  [/^news\.google\.com$/, "googlenews", "google news"],
   [/(^|\.)flipboard\.com$/, "flipboard", "flipboard"],
   [/(^|\.)(chatgpt\.com|chat\.openai\.com)$/, "chatgpt", "chatgpt"],
   [/(^|\.)perplexity\.ai$/, "perplexity", "perplexity"],
   [/(^|\.)claude\.ai$/, "claude", "claude"],
-  [/(^|\.)(gemini\.google\.com|bard\.google\.com)$/, "gemini", "gemini"],
+  [/^(?:gemini\.google(?:\.com)?|bard\.google\.com)$/, "gemini", "gemini"],
   [/(^|\.)grok\.com$/, "grok", "grok"],
   [/(^|\.)copilot\.microsoft\.com$/, "copilot", "copilot"],
   [/(^|\.)huggingface\.co$/, "huggingface", "hugging face"],
   [/(^|\.)arxiv\.org$/, "arxiv", "arxiv"],
-  [/(^|\.)scholar\.google\.(?:com|ca|co\.uk|com\.au|co\.in|co\.jp|de|fr|it|es|nl|com\.br)$/, "scholar", "google scholar"],
-  [/(^|\.)google\.(?:com|ca|co\.uk|com\.au|co\.in|co\.jp|de|fr|it|es|nl|com\.br)$|^com\.google\.android\.googlequicksearchbox$/, "google", "google"],
+  [/^scholar\.google\.(?:com|ca|co\.uk|com\.au|co\.in|co\.jp|de|fr|it|es|nl|com\.br|com\.mx|co\.nz)$/, "scholar", "google scholar"],
+  [isGoogleWebHost, "google", "google"],
   [/(^|\.)wikipedia\.org$/, "wikipedia", "wikipedia"],
   [/(^|\.)(outlook\.live\.com|outlook\.office\.com|outlook\.office365\.com|outlook\.com)$/, "outlook", "outlook"],
   [/(^|\.)greenhouse\.io$/, "greenhouse", "greenhouse"],
@@ -63,7 +92,7 @@ const SOURCES: [RegExp, string, string][] = [
   [/(^|\.)(teams\.microsoft\.com|teams\.live\.com)$/, "teams", "teams"],
   [/(^|\.)zoom\.us$/, "zoom", "zoom"],
   [/(^|\.)signal\.org$/, "signal", "signal"],
-  [/(^|\.)(instagram\.com|instagr\.am)$|^com\.instagram\.android$/, "instagram", "Instagram"],
+  [/(^|\.)(instagram\.com|instagr\.am)$/, "instagram", "Instagram"],
   [/(^|\.)(facebook\.com|fb\.com|fb\.me)$/, "facebook", "facebook"],
   [/(^|\.)(messenger\.com|m\.me)$/, "messenger", "messenger"],
   [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube", "youtube"],
@@ -73,7 +102,7 @@ const SOURCES: [RegExp, string, string][] = [
   [/(^|\.)bsky\.app$/, "bluesky", "bluesky"],
   [/(^|\.)mastodon\.(social|online)$|(^|\.)mas\.to$/, "mastodon", "mastodon"],
   [/(^|\.)(t\.me|telegram\.org)$/, "telegram", "telegram"],
-  [/(^|\.)whatsapp\.com$|^com\.whatsapp$/, "whatsapp", "whatsapp"],
+  [/(^|\.)whatsapp\.com$/, "whatsapp", "whatsapp"],
   [/(^|\.)(we(chat|ixin)\.com|weixin\.qq\.com)$/, "wechat", "wechat"],
   [/(^|\.)line\.me$/, "line", "line"],
   [/(^|\.)kakao(talk)?\.com$/, "kakaotalk", "kakaotalk"],
@@ -88,6 +117,21 @@ const SOURCES: [RegExp, string, string][] = [
   [/(^|\.)notion\.(so|site)$/, "notion", "notion"],
 ];
 
+const ANDROID_SOURCES = new Map<string, [string, string]>([
+  ["android-app://com.linkedin.android", ["linkedin", "LinkedIn"]],
+  ["android-app://com.twitter.android", ["x", "X / Twitter"]],
+  ["android-app://com.instagram.android", ["instagram", "Instagram"]],
+  ["android-app://com.whatsapp", ["whatsapp", "whatsapp"]],
+  ["android-app://com.google.android.gm", ["gmail", "gmail"]],
+  ["android-app://com.google.android.googlequicksearchbox", ["google", "Google app"]],
+  ["android-app://com.google.android.apps.bard", ["gemini", "gemini"]],
+  ["android-app://com.google.android.apps.maps", ["googlemaps", "google maps"]],
+]);
+
+function matchesDomain(rule: DomainRule, host: string) {
+  return typeof rule === "function" ? rule(host) : rule.test(host);
+}
+
 // These tokens describe the app displaying the page. An in-app browser may open a link from anywhere.
 export function reportedApp(agent?: string | null) {
   if (!agent) return null;
@@ -101,13 +145,18 @@ export function sourceOf(visit: Visit) {
   if (visit.internal) return { key: "internal", label: "on this site" };
   const host = visit.referrer;
   if (host) {
-    const known = SOURCES.find(([pattern]) => pattern.test(host));
+    if (host.startsWith("android-app://")) {
+      const app = ANDROID_SOURCES.get(host);
+      return app ? { key: app[0], label: app[1] + " (Android app referrer)" } : { key: "other", label: host };
+    }
+    if (/\.advayc?\.ca$/.test(host.replace(/^www\./, ""))) return { key: "related", label: host + " (related site)" };
+    const known = SOURCES.find(([rule]) => matchesDomain(rule, host));
     return known ? { key: known[1], label: known[2] } : { key: "other", label: host };
   }
   const tag = visit.utmSource ?? visit.refTag ?? visit.tag;
   if (tag) {
     const value = tag.toLowerCase();
-    const known = SOURCES.find(([host, key]) => host.test(value) || key === value || (key === "x" && value === "twitter"));
+    const known = SOURCES.find(([rule, key]) => matchesDomain(rule, value) || key === value || (key === "x" && value === "twitter"));
     return { key: known?.[1] ?? "other", label: (known?.[2] ?? tag) + " (link tag)" };
   }
   const app = reportedApp(visit.agent);

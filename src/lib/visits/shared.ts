@@ -1,22 +1,70 @@
+import type { TrafficKind } from "./traffic";
+
 export const ADMIN_PATH = "/admin";
 export const ADMIN_ACTIONS = "/api/visits/admin";
 export const COLLECT_PATH = "/api/visits/collect";
+export const LOOKUP_PATH = "/api/visits/lookup";
 
-/** Hosts that belong to this site. A referrer from one of these is navigation on the site, not an outside source. */
-export const OWN_HOSTS = ["advay.ca", "advayc.ca", "advayc.vercel.app", "localhost", "127.0.0.1"];
+/** Read in the browser before starting any analytics or incrementing the public counter. */
+export function browserOptsOut() {
+  const privacy = navigator as Navigator & { globalPrivacyControl?: boolean };
+  return privacy.globalPrivacyControl === true || privacy.doNotTrack === "1";
+}
+
+const PORTFOLIO_HOSTS = new Set([
+  "advay.ca", "www.advay.ca", "advayc.ca", "www.advayc.ca", "advayc.vercel.app", "localhost", "127.0.0.1",
+]);
+const ANDROID_REFERRER = /^android-app:\/\/[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 
 export function isPortfolioPage(path: unknown): path is string {
   return typeof path === "string" && /^\/(?:projects(?:\/[a-z0-9-]{1,100})?|writing(?:\/[a-z0-9-]{1,100})?|systems|machines|archive|versions\/[12])?\/?$/.test(path) && !path.startsWith("//");
 }
 
-export function referringDomain(value: unknown, siteHost: string) {
-  if (typeof value !== "string" || value.length > 253 || !value.split(".").every((label) =>
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return null;
+function webHost(value: string) {
+  if (/[^a-zA-Z0-9.-]/.test(value)) return null;
+  const host = value.toLowerCase().replace(/\.$/, "");
+  return host.length <= 253 && host.split(".").every((label) =>
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ? host : null;
+}
 
-  const host = value.toLowerCase();
-  const canonical = host.replace(/^www\./, "");
-  if (canonical === siteHost.toLowerCase().replace(/^www\./, "") || OWN_HOSTS.includes(canonical)) return null;
-  return host;
+/** Normalize the server's HTTP Host header. Only DNS hostnames and IPv4 are relevant to site attribution. */
+export function requestHostname(authority: unknown) {
+  if (typeof authority !== "string" || authority.length > 260) return null;
+  const match = /^([a-z0-9.-]+)(?::\d{1,5})?$/i.exec(authority);
+  return match ? webHost(match[1]) : null;
+}
+
+function isPortfolioHost(host: string, siteHost: string) {
+  return host === webHost(siteHost) || PORTFOLIO_HOSTS.has(host);
+}
+
+/** Accept a web hostname or a scheme-tagged Android package ID, with no URL components. */
+export function referringDomain(value: unknown, siteHost: string) {
+  if (typeof value !== "string" || value.length > 254 || value !== value.trim()) return null;
+  if (ANDROID_REFERRER.test(value)) return value;
+  const host = webHost(value);
+  return host && !isPortfolioHost(host, siteHost) ? host : null;
+}
+
+export function landingReferrerEvidence(value: string, siteHost: string) {
+  if (!value) return {};
+  try {
+    const from = new URL(value);
+    if (from.protocol === "android-app:") {
+      if (from.username || from.password || from.port) return {};
+      const referrer = referringDomain(`android-app://${from.hostname}`, siteHost);
+      return referrer ? { referrer } : {};
+    }
+    if (from.protocol !== "https:" && from.protocol !== "http:") return {};
+    const host = webHost(from.hostname);
+    if (!host) return {};
+    if (isPortfolioHost(host, siteHost)) {
+      return { internal: true, previousPath: isPortfolioPage(from.pathname) ? from.pathname : null };
+    }
+    return { referrer: host, referrerPath: publicReferrerPath(host, from.pathname) };
+  } catch {
+    return {};
+  }
 }
 
 /** A `utm_source` or `ref` value that the linking site put in the URL itself. */
@@ -30,6 +78,7 @@ export interface Visit {
   id: string;
   at: number;
   path: string;
+  requestedHost?: string | null;
   city: string | null;
   region: string | null;
   country: string | null;
@@ -43,6 +92,7 @@ export interface Visit {
   ip?: string | null;
   ipSource?: "Vercel" | "socket" | null;
   agent?: string | null;
+  traffic?: Exclude<TrafficKind, "legacy">;
 }
 
 /** Only public social permalink shapes. Never store a referrer's query or fragment. */

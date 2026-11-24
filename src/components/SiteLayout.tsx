@@ -5,6 +5,8 @@ import { useRouter } from "next/router";
 import { useEffect, useState, type ReactNode } from "react";
 import { FiCommand, FiArrowUpRight } from "react-icons/fi";
 import HitCounter from "./HitCounter";
+import PageMetadata from "./PageMetadata";
+import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/lib/site";
 import ThemeSlider from "./ThemeSlider";
 import SiteHistoryTrigger from "./SiteHistoryTrigger";
 import { accentColors, type AccentColor } from "@/lib/theme";
@@ -20,8 +22,8 @@ export const backgrounds = [
 export type Background = (typeof backgrounds)[number]["name"];
 export default function SiteLayout({
   children,
-  title = "advay chandorkar",
-  description = "i like building things and solving problems.",
+  title,
+  description = HOME_DESCRIPTION,
   wide = false,
   mainClassName,
 }: {
@@ -98,27 +100,9 @@ export default function SiteLayout({
   const color = backgrounds.find((b) => b.name === background)!.color;
   return (
     <div className={`portfolio${wide ? " portfolio-wide" : ""}`}>
+      <PageMetadata title={title ? `${title} | ${SITE_NAME}` : HOME_TITLE} description={description} />
       <Head>
-        <title>{title}</title>
-        <meta name="description" content={description} />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
-        <meta property="twitter:title" content={title} />
-        <meta property="twitter:description" content={description} />
-        <meta
-          property="twitter:url"
-          content={`https://advayc.ca${router.asPath.split("#")[0]}`}
-        />
-        <meta
-          property="og:url"
-          content={`https://advayc.ca${router.asPath.split("#")[0]}`}
-        />
         <meta name="theme-color" content={color} />
-        <link
-          key="canonical"
-          rel="canonical"
-          href={`https://advayc.ca${router.asPath.split("#")[0]}`}
-        />
       </Head>
       <a className="skip-link" href="#main">
         skip to content
@@ -160,13 +144,13 @@ export default function SiteLayout({
                 site versions
               </SiteHistoryTrigger>
               <Link className="archive-link" href="/privacy">privacy</Link>
-              <span className="portfolio-views">
+              <span className="portfolio-views" title="Public counter · once per browser tab session">
                 <HitCounter
                   id="home"
                   showLabel={false}
                   className="portfolio-hits"
                 />
-                <span className="portfolio-hits-label">views</span>
+                <span className="portfolio-hits-label">visits</span>
               </span>
             </div>
             <div className="site-controls">
