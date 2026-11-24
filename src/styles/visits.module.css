@@ -100,3 +100,25 @@
 .lookup p { margin-block: 8px; }
 .pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 14px; }
 @media (max-width: 540px) { .chevron { grid-column: 3; grid-row: 1; } }
+
+.locationMap { margin: 12px 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--wash); }
+.locationMap figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 9px 12px; }
+.locationMap figcaption strong { font-size: 14px; font-weight: 600; }
+.locationMap figcaption span, .locationMap small { color: var(--muted); font-size: 12px; }
+.locationMap small { display: block; padding: 5px 12px; }
+.mapViewport { position: relative; border-block: 1px solid var(--line); }
+.mapCanvas { display: block; width: 100%; aspect-ratio: 2; user-select: none; }
+.mapPannable { cursor: grab; touch-action: none; }
+.mapPannable:active { cursor: grabbing; }
+.mapCanvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mapGrid, .mapCountry, .mapCountryActive, .mapMarker { vector-effect: non-scaling-stroke; }
+.mapGrid { fill: none; stroke: var(--line); stroke-width: .65px; }
+.mapCountry, .mapCountryActive { fill-rule: evenodd; stroke: var(--wash); stroke-width: .55px; }
+.mapCountry { fill: color-mix(in srgb, var(--muted) 25%, var(--wash)); }
+.mapCountryActive { fill: color-mix(in srgb, var(--accent) 39%, var(--wash)); stroke: var(--accent); }
+.mapMarker { fill: var(--accent); stroke: var(--wash); stroke-width: 1.5px; }
+.mapControls { position: absolute; right: 8px; bottom: 8px; display: flex; border: 1px solid var(--line); border-radius: 5px; background: var(--wash); }
+.mapControls button { display: grid; place-items: center; width: 34px; height: 34px; color: var(--ink); cursor: pointer; }
+.mapControls button + button { border-left: 1px solid var(--line); }
+.mapControls button:hover:enabled { color: var(--accent); }
+.mapControls button:disabled { color: var(--muted); opacity: .5; cursor: default; }

@@ -1,5 +1,6 @@
 import type { GetServerSideProps, InferGetServerSidePropsType } from "next";
 import Head from "next/head";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -8,7 +9,8 @@ import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/admi
 import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, type Visit } from "@/lib/visits/shared";
 import type { IpLookupResult } from "@/lib/visits/ipLookup";
 import { reportedApp, sourceOf } from "@/lib/visits/source";
-import { TRAFFIC_LABELS, isAutomationTraffic, trafficOf, type TrafficKind } from "@/lib/visits/traffic";
+import { TRAFFIC_GROUP_LABELS, TRAFFIC_LABELS, dashboardTraffic, trafficGroup, type TrafficKind } from "@/lib/visits/traffic";
+import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { PageIcon, PlaceIcon, SourceIcon } from "@/components/VisitIcons";
 import { hasVisitStore, readVisits } from "@/lib/visits/store";
 import styles from "@/styles/visits.module.css";
@@ -17,6 +19,10 @@ const ZONE = "America/Toronto";
 const MAX_RECENT = 25;
 const MAX_ROWS = 8;
 const REFRESH_MS = 30_000;
+const VisitLocationMap = dynamic(() => import("@/components/maps/VisitLocationMap"), {
+  loading: () => <p className={styles.quiet}>Loading map…</p>,
+});
+type TrafficGroup = keyof typeof TRAFFIC_GROUP_LABELS;
 const BREAKDOWNS = ["source", "place", "page"] as const;
 const FILTERS = [...BREAKDOWNS, "traffic"] as const;
 type BreakdownKey = (typeof BREAKDOWNS)[number];
@@ -60,7 +66,7 @@ function placeOf(visit: Visit) {
 
 function classify(visit: Visit) {
   const source = sourceOf(visit);
-  const trafficKind = trafficOf(visit);
+  const trafficKind = dashboardTraffic(visit, reportedAutomation);
   return {
     ...visit,
     source: source.label,
@@ -68,7 +74,9 @@ function classify(visit: Visit) {
     place: placeOf(visit),
     page: visit.path,
     trafficKind,
-    trafficLabel: TRAFFIC_LABELS[trafficKind],
+    trafficLabel: !visit.traffic && trafficKind !== "legacy"
+      ? `${TRAFFIC_LABELS[trafficKind]} (earlier user agent)`
+      : TRAFFIC_LABELS[trafficKind],
   };
 }
 type ClassifiedVisit = ReturnType<typeof classify>;
@@ -86,7 +94,7 @@ function hrefWith(filters: Filters, key: FilterKey, value: string | null) {
 function matches(visit: ClassifiedVisit, filters: Filters, skip?: FilterKey) {
   return FILTERS.every((key) => {
     if (key === skip || !filters[key]) return true;
-    if (key === "traffic") return visit.trafficKind === filters.traffic;
+    if (key === "traffic") return trafficGroup(visit.trafficKind) === filters.traffic;
     return visit[key] === filters[key];
   });
 }
@@ -124,13 +132,14 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
   const filtered = visits.filter((visit) => matches(visit, filters));
   const todayKey = dayKey.format(now);
   const yesterdayKey = dayKey.format(now - 86_400_000);
-  const trafficCounts = new Map<TrafficKind, number>();
+  const trafficCounts = new Map<TrafficGroup, number>();
   let allTraffic = 0;
-  const automation = filtered.filter((visit) => isAutomationTraffic(visit.trafficKind)).length;
+  const automation = filtered.filter((visit) => trafficGroup(visit.trafficKind) === "automation").length;
   for (const visit of visits) {
     if (!matches(visit, filters, "traffic")) continue;
     allTraffic++;
-    trafficCounts.set(visit.trafficKind, (trafficCounts.get(visit.trafficKind) ?? 0) + 1);
+    const group = trafficGroup(visit.trafficKind);
+    trafficCounts.set(group, (trafficCounts.get(group) ?? 0) + 1);
   }
 
   const cursor = after ? filtered.findIndex((visit) => visit.id === after) : -1;
@@ -152,8 +161,10 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
     });
   }
 
-  const trafficLinks = [null, ...Object.keys(TRAFFIC_LABELS) as TrafficKind[]].map((value) => ({
-    label: value ? TRAFFIC_LABELS[value] : "all",
+  const groups: TrafficGroup[] = ["browser", "automation"];
+  if (trafficCounts.has("unknown") || filters.traffic === "unknown") groups.push("unknown");
+  const trafficLinks = [null, ...groups].map((value) => ({
+    label: value ? TRAFFIC_GROUP_LABELS[value] : "all",
     count: value ? trafficCounts.get(value) ?? 0 : allTraffic,
     href: hrefWith(filters, "traffic", value),
     active: value === (filters.traffic ?? null),
@@ -163,7 +174,7 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
     total: filtered.length,
     today: filtered.filter((visit) => dayKey.format(visit.at) === todayKey).length,
     week: filtered.filter((visit) => visit.at > now - 7 * 86_400_000).length,
-    browserViews: filtered.length - automation,
+    browserViews: filtered.filter((visit) => trafficGroup(visit.trafficKind) === "browser").length,
     automation,
     sourceCount: new Set(filtered.filter((visit) => visit.sourceKey !== "unknown").map((visit) => visit.source)).size,
     sources: breakdown(visits, filters, "source"),
@@ -308,6 +319,7 @@ function AddressLookup({ ip }: { ip: string }) {
         {result && (result.public ? (
           <>
             <p className={styles.quiet}>Checked <time dateTime={new Date(result.checkedAt).toISOString()}>{new Date(result.checkedAt).toLocaleString("en-CA", { timeZone: ZONE })}</time> Toronto time. Location estimates apply to the network address and may reflect a VPN or proxy.</p>
+            {location && <VisitLocationMap key={result.checkedAt} location={location} />}
             <dl className={styles.details}>
               {rows.map(([source, label, value]) => (
                 <div key={source}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
@@ -524,7 +536,10 @@ export const getServerSideProps = (async ({ req, res, query }) => {
     const value = query[key];
     if (typeof value === "string" && value.length <= 200) filters[key] = value;
   }
-  if (filters.traffic && !Object.hasOwn(TRAFFIC_LABELS, filters.traffic)) delete filters.traffic;
+  if (filters.traffic && !Object.hasOwn(TRAFFIC_GROUP_LABELS, filters.traffic)) {
+    if (Object.hasOwn(TRAFFIC_LABELS, filters.traffic)) filters.traffic = trafficGroup(filters.traffic as TrafficKind);
+    else delete filters.traffic;
+  }
 
   let dashboard: Dashboard | null = null;
   if (hasVisitStore()) {

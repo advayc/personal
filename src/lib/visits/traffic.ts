@@ -42,3 +42,16 @@ export function isAutomationTraffic(kind: TrafficKind | undefined) {
   return kind === "bot" || kind === "webdriver" || kind === "google" || kind === "google_inspection"
     || kind === "google_fetcher" || kind === "bing";
 }
+
+export function dashboardTraffic(visit: { traffic?: string; agent?: string | null }, reportedAutomation: (agent: string) => boolean): TrafficKind {
+  const kind = trafficOf(visit);
+  if (kind !== "legacy" || !visit.agent) return kind;
+  if (reportedAutomation(visit.agent)) return "bot";
+  // A browser signature is evidence of a browser client and can be imitated.
+  return /(?:Firefox|Chrome|Chromium|Safari|Edg|OPR|MSIE)\/\d|Trident\/\d/i.test(visit.agent) ? "browser" : "legacy";
+}
+
+export const TRAFFIC_GROUP_LABELS = { browser: "browser", automation: "automated", unknown: "unknown" } as const;
+export function trafficGroup(kind: TrafficKind) {
+  return isAutomationTraffic(kind) ? "automation" : kind === "legacy" ? "unknown" : "browser";
+}

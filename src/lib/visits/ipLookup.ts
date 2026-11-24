@@ -12,7 +12,7 @@ export interface IpLookupResult {
   /** False for private, local, documentation and other special-purpose addresses. They have no public records. */
   public: boolean;
   /** MaxMind GeoLite2 through RIPEstat. City is null when GeoLite2 only places the address in a country. */
-  location: { country: string; city: string | null; network: string | null; dataAsOf: string | null } | null;
+  location: { country: string; city: string | null; coordinates: { latitude: number; longitude: number } | null; network: string | null; dataAsOf: string | null } | null;
   /** The announced BGP prefix that contains the address, and the networks that originate it. */
   routing: { prefix: string; origins: { asn: number; holder: string | null }[] } | null;
   /** The address block's RDAP record. Holder is the registrant organization, or the registry's description line. */
@@ -104,9 +104,13 @@ async function geoLite(ip: string, signal: AbortSignal): Promise<IpLookupResult[
     .filter((place) => countryCode(place.country))
     .sort((a, b) => Number(b.covered_percentage) - Number(a.covered_percentage))[0];
   if (!best) return null;
+  const city = text(best.city, 80);
+  const { latitude, longitude } = best;
   return {
     country: best.country as string,
-    city: text(best.city, 80),
+    city,
+    coordinates: city && typeof latitude === "number" && typeof longitude === "number"
+      && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null,
     network: text(list(best.resources)[0], 50),
     dataAsOf: text(data.result_time, 30),
   };

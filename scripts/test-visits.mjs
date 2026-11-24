@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
-import { browserTraffic, isAutomationTraffic, trafficOf } from "../src/lib/visits/traffic.ts";
+import { browserTraffic, dashboardTraffic, isAutomationTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
 import { lookupAddress, lookupIp } from "../src/lib/visits/ipLookup.ts";
 import { campaignTag, publicReferrerPath, referringDomain } from "../src/lib/visits/shared.ts";
@@ -50,6 +50,13 @@ assert.equal(reportedAutomation("Twitterbot/1.0"), true);
 assert.equal(reportedAutomation("curl/8.0.1"), true);
 assert.equal(reportedAutomation(chrome), false);
 assert.equal(reportedAutomation(""), false);
+assert.equal(dashboardTraffic({ agent: chrome }, reportedAutomation), "browser");
+assert.equal(dashboardTraffic({ agent: googlebot }, reportedAutomation), "bot");
+assert.equal(dashboardTraffic({ agent: "" }, reportedAutomation), "legacy");
+assert.equal(dashboardTraffic({ traffic: "google", agent: googlebot }, reportedAutomation), "google");
+assert.equal(trafficGroup("interaction"), "browser");
+assert.equal(trafficGroup("google"), "automation");
+assert.equal(trafficGroup("legacy"), "unknown");
 
 assert.equal(browserTraffic({ interacted: true }), "interaction");
 assert.equal(browserTraffic({ interacted: true, webdriver: true }), "webdriver");
