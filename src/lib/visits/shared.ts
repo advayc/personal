@@ -47,11 +47,12 @@ export function referringDomain(value: unknown, siteHost: string) {
 }
 
 export function landingReferrerEvidence(value: string, siteHost: string) {
-  if (!value) return {};
+  if (!value || value.length > 8192) return {};
   try {
     const from = new URL(value);
+    if (from.username || from.password) return {};
     if (from.protocol === "android-app:") {
-      if (from.username || from.password || from.port) return {};
+      if (from.port) return {};
       const referrer = referringDomain(`android-app://${from.hostname}`, siteHost);
       return referrer ? { referrer } : {};
     }
@@ -67,11 +68,29 @@ export function landingReferrerEvidence(value: string, siteHost: string) {
   }
 }
 
-/** A `utm_source` or `ref` value that the linking site put in the URL itself. */
+/** A short campaign tag that the linking site put in the URL itself. */
 export function campaignTag(value: unknown) {
   if (typeof value !== "string") return null;
   const tag = value.trim();
   return /^[a-z0-9][a-z0-9._-]{0,39}$/i.test(tag) ? tag : null;
+}
+
+const CLICK_MARKERS = ["gclid", "msclkid", "fbclid"] as const;
+type ClickMarker = (typeof CLICK_MARKERS)[number];
+
+export function clickMarker(value: unknown): ClickMarker | null {
+  return CLICK_MARKERS.find((marker) => value === marker) ?? null;
+}
+
+/** Retain only the name of an unambiguous click marker. Its value is a tracking identifier. */
+export function landingCampaignEvidence(params: URLSearchParams) {
+  const markers = CLICK_MARKERS.filter((marker) => /\S/.test(params.get(marker) ?? ""));
+  return {
+    utmSource: campaignTag(params.get("utm_source")),
+    utmMedium: campaignTag(params.get("utm_medium")),
+    refTag: campaignTag(params.get("ref")),
+    clickMarker: markers.length === 1 ? markers[0] : null,
+  };
 }
 
 export interface Visit {
@@ -82,11 +101,16 @@ export interface Visit {
   city: string | null;
   region: string | null;
   country: string | null;
+  captureCoordinates?: { latitude: number; longitude: number } | null;
+  captureTimeZone?: string | null;
   referrer: string | null;
   tag?: string | null;
   utmSource?: string | null;
+  utmMedium?: string | null;
   refTag?: string | null;
+  clickMarker?: ClickMarker | null;
   referrerPath?: string | null;
+  referrerVia?: "request";
   internal?: boolean;
   previousPath?: string | null;
   ip?: string | null;
@@ -102,5 +126,10 @@ export function publicReferrerPath(host: string | null, path: unknown) {
   if (/^(?:www\.)?github\.com$/.test(host) && /^\/[\w-]+(?:\/[\w.-]+(?:\/(?:issues|pull)\/\d+)?)?\/?$/.test(path)) return path;
   if (/^(?:www\.)?(?:x|twitter)\.com$/.test(host) && /^\/\w+\/status\/\d+\/?$/.test(path)) return path;
   if (/^(?:www\.)?instagram\.com$/.test(host) && /^\/(?:p|reel)\/[\w-]+\/?$/.test(path)) return path;
+  if (/^(?:www\.|old\.|np\.)?reddit\.com$/.test(host) && /^\/r\/[\w]+\/comments\/[a-z0-9]+(?:\/[\w-]+)?\/?$/i.test(path)) return path;
+  if (/^(?:www\.|m\.)?tiktok\.com$/.test(host) && /^\/@[\w.]+\/video\/\d+\/?$/.test(path)) return path;
+  if (/^(?:www\.)?bsky\.app$/.test(host) && /^\/profile\/[\w.:-]+\/post\/[a-z0-9]+\/?$/i.test(path)) return path;
+  if (/^(?:www\.|m\.)?youtube\.com$/.test(host) && /^\/(?:shorts|live)\/[\w-]{11}\/?$/.test(path)) return path;
+  if (host === "youtu.be" && /^\/[\w-]{11}\/?$/.test(path)) return path;
   return null;
 }

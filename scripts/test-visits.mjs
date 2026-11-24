@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
 import { browserTraffic, dashboardTraffic, isAutomationTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
+import { captureLocation } from "../src/lib/visits/captureLocation.ts";
 import { lookupAddress, lookupIp } from "../src/lib/visits/ipLookup.ts";
 import { campaignTag, publicReferrerPath, referringDomain } from "../src/lib/visits/shared.ts";
 import { sourceOf } from "../src/lib/visits/source.ts";
@@ -37,6 +38,21 @@ assert.equal(connectionIp("203.0.113.8, 198.51.100.1", null, true), "203.0.113.8
 assert.equal(connectionIp("garbage, 198.51.100.1", null, true), "198.51.100.1");
 assert.equal(connectionIp("not-an-ip", "203.0.113.8", false), "203.0.113.8");
 assert.equal(connectionIp('{"ip":"1.1.1.1"}', null, true), null);
+const geoHeaders = {
+  "x-vercel-ip-city": "Montr%C3%A9al",
+  "x-vercel-ip-country": "CA",
+  "x-vercel-ip-country-region": "QC",
+  "x-vercel-ip-latitude": "45.5019",
+  "x-vercel-ip-longitude": "-73.5674",
+  "x-vercel-ip-timezone": "America/Toronto",
+};
+assert.deepEqual(captureLocation((key) => geoHeaders[key], true), {
+  city: "Montréal", country: "CA", region: "QC", captureTimeZone: "America/Toronto",
+  captureCoordinates: { latitude: 45.5, longitude: -73.6 },
+});
+assert.equal(captureLocation((key) => geoHeaders[key], false).captureCoordinates, null);
+assert.equal(captureLocation((key) => key.endsWith("-latitude") ? "nan" : geoHeaders[key], true).captureCoordinates, null);
+assert.equal(captureLocation((key) => key.endsWith("-city") ? null : geoHeaders[key], true).captureCoordinates, null);
 assert.equal(lookupAddress("::ffff:808:808"), "8.8.8.8");
 assert.equal(lookupAddress("0:0:0:0:0:ffff:8.8.8.8"), "8.8.8.8");
 assert.equal(lookupAddress("fe80::1%en0"), null);

@@ -4,22 +4,38 @@ import { BlockList, isIP } from "node:net";
 const TIMEOUT_MS = 6_000;
 const RIPESTAT = "https://stat.ripe.net/data";
 const BOOTSTRAP_MS = 24 * 60 * 60 * 1000;
+const TOR_LIST = "https://check.torproject.org/torbulkexitlist";
 
-export type LookupSource = "location" | "routing" | "registration" | "reverseDns";
+export type LookupSource = "location" | "maxmind" | "routing" | "registration" | "reverseDns" | "torExit";
+export interface IpLocation {
+  source: "ripestat" | "maxmind-geolite" | "maxmind-geoip";
+  country: string;
+  region: string | null;
+  city: string | null;
+  timeZone: string | null;
+  coordinates: { latitude: number; longitude: number } | null;
+  accuracyRadiusKm: number | null;
+  network: string | null;
+  /** Share of the requested IP space covered by the result, when supplied. */
+  coveragePercent: number | null;
+  dataAsOf: string | null;
+}
+
 export interface IpLookupResult {
   ip: string;
   checkedAt: number;
   /** False for private, local, documentation and other special-purpose addresses. They have no public records. */
   public: boolean;
-  /** MaxMind GeoLite2 through RIPEstat. City is null when GeoLite2 only places the address in a country. */
-  location: { country: string; city: string | null; coordinates: { latitude: number; longitude: number } | null; network: string | null; dataAsOf: string | null } | null;
+  location: IpLocation | null;
   /** The announced BGP prefix that contains the address, and the networks that originate it. */
   routing: { prefix: string; origins: { asn: number; holder: string | null }[] } | null;
   /** The address block's RDAP record. Holder is the registrant organization, or the registry's description line. */
-  registration: { registry: string; url: string; name: string | null; holder: string | null; range: string | null } | null;
+  registration: { registry: string; url: string; name: string | null; holder: string | null; range: string | null; country: string | null } | null;
   /** The PTR name and whether it resolves back to the address. Null means the forward check did not finish. */
   reverseDns: { name: string; confirmed: boolean | null } | null;
-  /** Sources that failed or timed out. Their fields are null. */
+  /** Current Tor Project bulk-list membership for IPv4. Null means unsupported or unavailable. */
+  torExit: boolean | null;
+  /** Sources that failed or timed out. */
   unavailable: LookupSource[];
 }
 
@@ -73,6 +89,23 @@ const record = (value: unknown) => (value && typeof value === "object" ? value a
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const countryCode = (value: unknown) => (typeof value === "string" && /^[A-Z]{2}$/.test(value) ? value : null);
 
+function locationCoordinates(latitude: unknown, longitude: unknown): IpLocation["coordinates"] {
+  return typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90
+    && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}
+
+function radiusKm(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 20_038 ? value : null;
+}
+
+function containingNetwork(value: unknown, ip: string) {
+  const cidr = text(value, 50);
+  if (!cidr) return null;
+  const family = familyOf(ip);
+  if (!blockList(family, [cidr]).check(ip, family)) return null;
+  return { cidr, bits: Number(cidr.split("/")[1]) };
+}
+
 /** Registries can refer a query to another known registry. Fixed API endpoints cannot redirect. */
 async function getJson(url: string, accept: string, signal: AbortSignal, hops = 0): Promise<{ body: unknown; url: string } | null> {
   const response = await fetch(url, { headers: { accept }, redirect: "manual", signal });
@@ -98,21 +131,87 @@ async function ripestat(endpoint: string, ip: string, signal: AbortSignal) {
   return record(body.data);
 }
 
-async function geoLite(ip: string, signal: AbortSignal): Promise<IpLookupResult["location"]> {
+async function geoLite(ip: string, signal: AbortSignal): Promise<IpLocation | null> {
   const data = await ripestat("maxmind-geo-lite", ip, signal);
-  const best = list(record(list(data.located_resources)[0]).locations).map(record)
-    .filter((place) => countryCode(place.country))
-    .sort((a, b) => Number(b.covered_percentage) - Number(a.covered_percentage))[0];
+  const candidates = list(data.located_resources).flatMap((resource) => list(record(resource).locations)).map(record)
+    .flatMap((place) => {
+      const country = countryCode(place.country);
+      const network = list(place.resources).map((value) => containingNetwork(value, ip))
+        .filter((value) => value !== null).sort((a, b) => b.bits - a.bits)[0];
+      if (!country || !network) return [];
+      return [{
+        place, country, network,
+        region: text(place.region, 80),
+        city: text(place.city, 80),
+      }];
+    })
+    .sort((a, b) => b.network.bits - a.network.bits);
+  const [best] = candidates;
   if (!best) return null;
-  const city = text(best.city, 80);
-  const { latitude, longitude } = best;
+  const peers = candidates.filter(({ network }) => network.bits === best.network.bits);
+  if (peers.some(({ country }) => country !== best.country)) return null;
+  const { latitude, longitude, covered_percentage } = best.place;
+  const consistent = peers.every(({ city, region, place }) => city === best.city && region === best.region
+    && place.latitude === latitude && place.longitude === longitude);
+  const city = consistent ? best.city : null;
+  const region = consistent ? best.region : null;
+  const radius = radiusKm(best.place.accuracy_radius);
+  const coordinates = city || (region && radius) ? locationCoordinates(latitude, longitude) : null;
   return {
-    country: best.country as string,
+    source: "ripestat",
+    country: best.country,
+    region,
     city,
-    coordinates: city && typeof latitude === "number" && typeof longitude === "number"
-      && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null,
-    network: text(list(best.resources)[0], 50),
+    timeZone: consistent ? text(best.place.time_zone, 80) : null,
+    coordinates,
+    accuracyRadiusKm: coordinates ? radius : null,
+    network: best.network.cidr,
+    coveragePercent: consistent && typeof covered_percentage === "number" && covered_percentage >= 0 && covered_percentage <= 100
+      ? covered_percentage : null,
     dataAsOf: text(data.result_time, 30),
+  };
+}
+
+/** A direct City response can include a region, a time zone and an accuracy radius. */
+async function maxmindCity(ip: string, signal: AbortSignal): Promise<IpLocation | null> {
+  const accountId = process.env.MAXMIND_ACCOUNT_ID?.trim();
+  const licenseKey = process.env.MAXMIND_LICENSE_KEY?.trim();
+  if (!accountId || !licenseKey) return null;
+  const geoip = process.env.MAXMIND_CITY_SERVICE === "geoip";
+  const host = geoip ? "geoip.maxmind.com" : "geolite.info";
+  const response = await fetch(`https://${host}/geoip/v2.1/city/${encodeURIComponent(ip)}`, {
+    headers: { authorization: `Basic ${Buffer.from(`${accountId}:${licenseKey}`).toString("base64")}` },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new Error(`MaxMind HTTP ${response.status}`);
+  }
+  const data = record(await response.json());
+  const traits = record(data.traits);
+  const network = containingNetwork(traits.network, ip);
+  if (lookupAddress(traits.ip_address) !== ip || !network) throw new Error("Unexpected MaxMind network");
+  const country = countryCode(record(data.country).iso_code);
+  if (!country) return null;
+  const region = text(record(record(list(data.subdivisions).at(-1)).names).en, 80);
+  const city = text(record(record(data.city).names).en, 80);
+  const location = record(data.location);
+  const radius = radiusKm(location.accuracy_radius);
+  const coordinates = (city || region) && radius ? locationCoordinates(location.latitude, location.longitude) : null;
+  return {
+    source: geoip ? "maxmind-geoip" : "maxmind-geolite",
+    country,
+    region,
+    city,
+    timeZone: text(location.time_zone, 80),
+    coordinates,
+    accuracyRadiusKm: coordinates ? radius : null,
+    network: network.cidr,
+    coveragePercent: null,
+    dataAsOf: null,
   };
 }
 
@@ -201,6 +300,7 @@ async function registration(ip: string, signal: AbortSignal): Promise<IpLookupRe
     name: text(body.name, 80),
     holder: registrant(entities(body.entities)) ?? description,
     range: cidrs.length === 1 ? cidrs[0] : start && end ? `${start} – ${end}` : null,
+    country: countryCode(body.country),
   };
 }
 
@@ -229,19 +329,50 @@ async function reverseDns(ip: string, signal: AbortSignal): Promise<IpLookupResu
   }
 }
 
+let torList: { refreshAt: number; addresses: Promise<Set<string>> } | undefined;
+
+/** Match locally against the Tor Project's published IPv4 exits without sending it the visitor IP. */
+async function listedTorExit(ip: string) {
+  if (isIP(ip) !== 4) return null;
+  if (!torList || Date.now() >= torList.refreshAt) {
+    const entry = {
+      refreshAt: Infinity,
+      addresses: fetch(TOR_LIST, { redirect: "error", signal: AbortSignal.timeout(2_500) }).then(async (response) => {
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new Error(`Tor list HTTP ${response.status}`);
+        }
+        const entries = (await response.text()).split("\n").map((line) => line.trim()).filter((line) => isIP(line) === 4);
+        if (!entries.length) throw new Error("Empty Tor exit list");
+        entry.refreshAt = Date.now() + 30 * 60 * 1000;
+        return new Set(entries);
+      }).catch((error: unknown) => {
+        entry.refreshAt = Date.now() + 2 * 60 * 1000;
+        throw error;
+      }),
+    };
+    torList = entry;
+  }
+  return (await torList.addresses).has(ip);
+}
+
 /** Look up a recorded address in public sources. Each source can fail on its own without hiding the others. */
 export async function lookupIp(value: unknown): Promise<IpLookupResult | null> {
   const ip = lookupAddress(value);
   if (!ip) return null;
   const checkedAt = Date.now();
   if (!isPublicAddress(ip)) {
-    return { ip, checkedAt, public: false, location: null, routing: null, registration: null, reverseDns: null, unavailable: [] };
+    return { ip, checkedAt, public: false, location: null, routing: null, registration: null, reverseDns: null, torExit: null, unavailable: [] };
   }
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const [location, route, registry, ptr] = await Promise.allSettled([
-    geoLite(ip, signal), routing(ip, signal), registration(ip, signal), reverseDns(ip, signal),
-  ]);
   const unavailable: LookupSource[] = [];
+  const locationEvidence = maxmindCity(ip, signal).catch(() => {
+    unavailable.push("maxmind");
+    return null;
+  }).then((direct) => direct ?? geoLite(ip, signal));
+  const [location, route, registry, ptr, torExit] = await Promise.allSettled([
+    locationEvidence, routing(ip, signal), registration(ip, signal), reverseDns(ip, signal), listedTorExit(ip),
+  ]);
   function settled<T>(source: LookupSource, result: PromiseSettledResult<T>) {
     if (result.status === "fulfilled") return result.value;
     unavailable.push(source);
@@ -253,6 +384,7 @@ export async function lookupIp(value: unknown): Promise<IpLookupResult | null> {
     routing: settled("routing", route),
     registration: settled("registration", registry),
     reverseDns: settled("reverseDns", ptr),
+    torExit: settled("torExit", torExit),
     unavailable,
   };
 }

@@ -4,11 +4,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState, type CSSProperties } from "react";
-import { FiArrowRight, FiChevronDown, FiX } from "react-icons/fi";
+import { FiArrowRight, FiChevronDown, FiCpu, FiHelpCircle, FiMonitor, FiUser, FiX } from "react-icons/fi";
 import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/adminAuth";
 import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, type Visit } from "@/lib/visits/shared";
 import type { IpLookupResult } from "@/lib/visits/ipLookup";
-import { reportedApp, sourceOf } from "@/lib/visits/source";
+import { reportedApp, SOURCE_EVIDENCE_LABELS, sourceOf } from "@/lib/visits/source";
 import { TRAFFIC_GROUP_LABELS, TRAFFIC_LABELS, dashboardTraffic, trafficGroup, type TrafficKind } from "@/lib/visits/traffic";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { PageIcon, PlaceIcon, SourceIcon } from "@/components/VisitIcons";
@@ -62,6 +62,25 @@ const clock = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, hour: "numeric"
 function placeOf(visit: Visit) {
   const country = visit.country && /^[A-Z]{2}$/.test(visit.country) ? countries.of(visit.country) : null;
   return [visit.city, country].filter(Boolean).join(", ") || "unknown";
+}
+
+const locationSources = {
+  ripestat: "RIPEstat GeoLite2",
+  "maxmind-geolite": "MaxMind GeoLite City",
+  "maxmind-geoip": "MaxMind GeoIP City Plus",
+};
+
+const trafficBadges = {
+  interaction: { label: "Human signal", icon: FiUser },
+  browser: { label: "Browser view", icon: FiMonitor },
+  automation: { label: "Automated", icon: FiCpu },
+  unknown: { label: "Unknown", icon: FiHelpCircle },
+};
+
+function TrafficBadge({ visit }: { visit: RecentVisit }) {
+  const status = visit.trafficKind === "interaction" ? "interaction" : trafficGroup(visit.trafficKind);
+  const { label, icon: Icon } = trafficBadges[status];
+  return <span className={styles.trafficBadge} data-status={status} title={visit.trafficLabel}><Icon aria-hidden />{label}</span>;
 }
 
 function classify(visit: Visit) {
@@ -274,10 +293,11 @@ function SignIn({ error }: { error: boolean }) {
   );
 }
 
-function AddressLookup({ ip }: { ip: string }) {
+function AddressLookup({ ip, visit }: { ip: string; visit: RecentVisit }) {
   const [result, setResult] = useState<IpLookupResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [mapSelection, setMapSelection] = useState<"lookup" | "capture">("lookup");
 
   async function checkAddress() {
     setPending(true);
@@ -302,12 +322,24 @@ function AddressLookup({ ip }: { ip: string }) {
     }
   }
 
-  const { location, routing, registration, reverseDns } = result ?? {};
-  const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns">, string, string | null][] = [
-    ["location", "Location estimate · GeoLite2", location ? [location.city, location.country].filter(Boolean).join(", ") + (location.city ? " (city estimate)" : " (country only)") : null],
+  const { location, routing, registration, reverseDns, torExit } = result ?? {};
+  const lookupSource = location ? locationSources[location.source] : "IP location estimate";
+  const capture = visit.country && /^[A-Z]{2}$/.test(visit.country) ? {
+    country: visit.country,
+    city: visit.city,
+    region: visit.region,
+    coordinates: visit.captureCoordinates ?? null,
+    accuracyRadiusKm: null,
+  } : null;
+  const showCapture = Boolean(capture && (!location || mapSelection === "capture"));
+  const mapLocation = showCapture ? capture : location;
+  const place = location && [...new Set([location.city, location.region, countries.of(location.country) ?? location.country].filter(Boolean))].join(", ");
+  const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns" | "torExit">, string, string | null][] = [
+    ["location", location ? `Location · ${lookupSource}` : "Location estimate", place || null],
     ["routing", "Routing · RIPEstat", routing ? [routing.prefix, ...routing.origins.map(({ asn, holder }) => [`AS${asn}`, holder].filter(Boolean).join(" · "))].join(" / ") : null],
     ["registration", "Registration · RDAP", registration ? [registration.registry, registration.holder, registration.name, registration.range].filter(Boolean).join(" · ") : null],
     ["reverseDns", "Reverse DNS", reverseDns ? `${reverseDns.name} (${reverseDns.confirmed === true ? "forward match" : reverseDns.confirmed === false ? "no forward match" : "forward check unavailable"})` : null],
+    ["torExit", "Tor exit · current IPv4 list", torExit === true ? "Listed" : torExit === false ? "No match on current list" : result?.ip.includes(":") ? "IPv6 check unavailable" : null],
   ];
   return (
     <div className={styles.lookup}>
@@ -318,13 +350,24 @@ function AddressLookup({ ip }: { ip: string }) {
         {error && <p className={styles.error}>{error}</p>}
         {result && (result.public ? (
           <>
-            <p className={styles.quiet}>Checked <time dateTime={new Date(result.checkedAt).toISOString()}>{new Date(result.checkedAt).toLocaleString("en-CA", { timeZone: ZONE })}</time> Toronto time. Location estimates apply to the network address and may reflect a VPN or proxy.</p>
-            {location && <VisitLocationMap key={result.checkedAt} location={location} />}
+            <p className={styles.quiet}>Checked <time dateTime={new Date(result.checkedAt).toISOString()}>{new Date(result.checkedAt).toLocaleString("en-CA", { timeZone: ZONE })}</time> Toronto time. The map estimates the network location and may reflect a VPN or proxy.</p>
+            {location && capture && (
+              <div className={styles.lookupOptions} role="group" aria-label="Map location estimate">
+                <button type="button" className={styles.chip} aria-pressed={!showCapture} onClick={() => setMapSelection("lookup")}>Current lookup</button>
+                <button type="button" className={styles.chip} aria-pressed={showCapture} onClick={() => setMapSelection("capture")}>At capture</button>
+              </div>
+            )}
+            {mapLocation && <VisitLocationMap key={`${result.checkedAt}:${showCapture}`} location={mapLocation} source={showCapture ? "Vercel at capture" : lookupSource} />}
             <dl className={styles.details}>
               {rows.map(([source, label, value]) => (
                 <div key={source}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
               ))}
+              {location?.timeZone && <div><dt>Estimated time zone</dt><dd>{location.timeZone}</dd></div>}
+              {location?.network && <div><dt>Matching location network</dt><dd>{location.network}</dd></div>}
+              {location?.coveragePercent != null && <div><dt>IP space covered</dt><dd>{location.coveragePercent}% of the queried IP space</dd></div>}
               {location?.dataAsOf && <div><dt>Location data timestamp</dt><dd>{location.dataAsOf}</dd></div>}
+              {registration?.country && <div><dt>Address registry country</dt><dd>{countries.of(registration.country) ?? registration.country}</dd></div>}
+              {result.unavailable.includes("maxmind") && <div><dt>Direct MaxMind lookup</dt><dd>Source unavailable</dd></div>}
             </dl>
           </>
         ) : <p className={styles.quiet}>This address is private or reserved and has no public lookup.</p>)}
@@ -335,19 +378,24 @@ function AddressLookup({ ip }: { ip: string }) {
 
 function VisitDetails({ visit }: { visit: RecentVisit }) {
   const missing = "Not recorded";
+  const attribution = sourceOf(visit);
   const rows = [
     ["Recorded at (UTC)", visit.iso],
     ["Page", visit.path],
     ["Requested host", visit.requestedHost],
     ["Traffic", visit.trafficLabel],
-    ["Browser-reported referrer", visit.referrer ? visit.referrer + (visit.referrerPath ?? "") : null],
+    ["Source evidence", SOURCE_EVIDENCE_LABELS[attribution.evidence]],
+    [visit.referrerVia === "request" ? "HTTP referrer" : "Reported referrer", visit.referrer ? visit.referrer + (visit.referrerPath ?? "") : null],
     ["Previous portfolio page", visit.previousPath],
     ["Link tag · utm_source", visit.utmSource],
+    ["Link tag · utm_medium", visit.utmMedium],
     ["Link tag · ref", visit.refTag],
+    ...(visit.clickMarker ? [["Click parameter present", visit.clickMarker]] : []),
     ...(visit.tag ? [["Earlier link tag", visit.tag]] : []),
     ["Connection IP", visit.ip],
     ["Address supplied by", visit.ipSource === "socket" ? "Server connection" : visit.ipSource],
     ["Location at capture · Vercel estimate", [visit.city, visit.region, visit.country].filter(Boolean).join(", ")],
+    ...(visit.captureTimeZone ? [["Time zone at capture", visit.captureTimeZone]] : []),
     ["In-app browser signal", reportedApp(visit.agent)?.label],
     ["Reported user agent", visit.agent],
   ];
@@ -356,7 +404,7 @@ function VisitDetails({ visit }: { visit: RecentVisit }) {
       <dl className={styles.details}>
         {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value || missing}</dd></div>)}
       </dl>
-      {visit.ip && <AddressLookup key={visit.ip} ip={visit.ip} />}
+      {visit.ip && <AddressLookup key={visit.ip} ip={visit.ip} visit={visit} />}
     </>
   );
 }
@@ -381,7 +429,7 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
     <>
       <section className={styles.intro}>
         <h1>visits.</h1>
-        <p>recorded browser views and automated requests from the last 30 days, in toronto time. browser interaction is an early input signal.</p>
+        <p>recorded traffic from the last 30 days, in toronto time. human signal means the browser reported input.</p>
         <p className={styles.live}><span aria-hidden="true" />updated {updated}{!newest && " · refreshes every 30 seconds while browsing the list"}</p>
       </section>
 
@@ -445,7 +493,7 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
                           {visit.path}
                         </span>
                         <span className={styles.visitMeta}>
-                          <span className={styles.metaItem}>{visit.trafficLabel}</span>
+                          <TrafficBadge visit={visit} />
                           <span className={styles.metaItem}>
                             <span className={styles.icon}><PlaceIcon country={visit.country} /></span>
                             {visit.place}

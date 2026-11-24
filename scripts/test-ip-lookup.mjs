@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { Resolver } from "node:dns/promises";
+import { lookupIp } from "../src/lib/visits/ipLookup.ts";
+
+const publicIp = "142.112.0.1";
+const torUrl = "https://check.torproject.org/torbulkexitlist";
+const paths = {
+  tor: 0,
+  ripe: 0,
+  maxmind: 0,
+};
+let upstreamStatus = 200;
+let candidates = [
+  { country: "US", city: "Unrelated", resources: ["8.8.0.0/16"], latitude: 37.75, longitude: -97.82, covered_percentage: 100 },
+  { country: "CA", city: "Broad", resources: ["142.112.0.0/12"], latitude: 45, longitude: -79, covered_percentage: 100 },
+  { country: "CA", city: "Toronto", resources: ["142.112.0.0/20"], latitude: 43.7, longitude: -79.4, covered_percentage: 100 },
+];
+const originalFetch = globalThis.fetch;
+const originalReverse = Resolver.prototype.reverse;
+const originalResolve4 = Resolver.prototype.resolve4;
+Resolver.prototype.reverse = async () => ["example.org"];
+Resolver.prototype.resolve4 = async () => [publicIp];
+globalThis.fetch = async (input, options) => {
+  const url = new URL(input);
+  if (url.href === torUrl) {
+    paths.tor++;
+    assert.equal(options.redirect, "error");
+    return new Response(`# bulk list\n${publicIp}\n`);
+  }
+  if (url.hostname === "geolite.info" || url.hostname === "geoip.maxmind.com") {
+    paths.maxmind++;
+    assert.equal(url.pathname, `/geoip/v2.1/city/${publicIp}`);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.headers.authorization, `Basic ${Buffer.from("12345:fake-test-key").toString("base64")}`);
+    if (upstreamStatus !== 200) return new Response(null, { status: upstreamStatus });
+    return Response.json({
+      country: { iso_code: "CA" },
+      city: { names: { en: "Toronto" } },
+      subdivisions: [{ names: { en: "Ontario" } }],
+      location: { latitude: 43.7, longitude: -79.4, accuracy_radius: 20, time_zone: "America/Toronto" },
+      traits: { ip_address: publicIp, network: "142.112.0.0/20" },
+    });
+  }
+  if (url.hostname === "data.iana.org") return Response.json({ services: [[["142.0.0.0/8"], ["https://rdap.arin.net/registry/"]]] });
+  if (url.hostname === "rdap.arin.net") return Response.json({
+    objectClassName: "ip network", name: "TEST-EXAMPLE", country: "US", startAddress: "142.112.0.0", endAddress: "142.127.255.255",
+  });
+  if (url.pathname.includes("maxmind-geo-lite")) {
+    paths.ripe++;
+    return Response.json({ status: "ok", data: { located_resources: [{ locations: candidates }], result_time: "2026-11-23T12:00:00" } });
+  }
+  if (url.pathname.includes("prefix-overview")) return Response.json({
+    status: "ok", data: { announced: true, resource: "142.112.0.0/12", asns: [] },
+  });
+  assert.fail(`Unexpected lookup URL ${url}`);
+};
+
+const settings = ["MAXMIND_ACCOUNT_ID", "MAXMIND_LICENSE_KEY", "MAXMIND_CITY_SERVICE"];
+const originalSettings = settings.map((key) => process.env[key]);
+try {
+  settings.forEach((key) => delete process.env[key]);
+  assert.equal((await lookupIp("127.0.0.1")).public, false);
+  assert.deepEqual(paths, { tor: 0, ripe: 0, maxmind: 0 });
+
+  const result = await lookupIp(publicIp);
+  assert.equal(result.location.source, "ripestat");
+  assert.equal(result.location.city, "Toronto");
+  assert.equal(result.location.network, "142.112.0.0/20");
+  assert.equal(result.location.accuracyRadiusKm, null);
+  assert.equal(result.location.region, null);
+  assert.equal(result.torExit, true);
+  assert.equal(result.registration.country, "US");
+
+  candidates.push({ ...candidates[2], city: "Conflicting" });
+  const uncertain = await lookupIp(publicIp);
+  assert.equal(uncertain.location.country, "CA");
+  assert.equal(uncertain.location.city, null);
+  assert.equal(uncertain.location.coordinates, null);
+  assert.equal(paths.tor, 1);
+
+  process.env.MAXMIND_ACCOUNT_ID = "12345";
+  process.env.MAXMIND_LICENSE_KEY = "fake-test-key";
+  const direct = await lookupIp(publicIp);
+  assert.equal(direct.location.source, "maxmind-geolite");
+  assert.equal(direct.location.region, "Ontario");
+  assert.equal(direct.location.accuracyRadiusKm, 20);
+  assert.equal(direct.location.timeZone, "America/Toronto");
+  assert.deepEqual(direct.location.coordinates, { latitude: 43.7, longitude: -79.4 });
+  assert.deepEqual(paths, { tor: 1, ripe: 2, maxmind: 1 });
+
+  process.env.MAXMIND_CITY_SERVICE = "geoip";
+  const paid = await lookupIp(publicIp);
+  assert.equal(paid.location.source, "maxmind-geoip");
+
+  candidates = [{ ...candidates[2], city: "" }];
+  upstreamStatus = 503;
+  const fallback = await lookupIp(publicIp);
+  assert.equal(fallback.location.source, "ripestat");
+  assert.equal(fallback.location.coordinates, null);
+  assert.deepEqual(fallback.unavailable, ["maxmind"]);
+  assert.equal(paths.tor, 1);
+} finally {
+  globalThis.fetch = originalFetch;
+  Resolver.prototype.reverse = originalReverse;
+  Resolver.prototype.resolve4 = originalResolve4;
+  settings.forEach((key, index) => {
+    const value = originalSettings[index];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  });
+}
+
+console.log("PASS: IP-specific location, ambiguity handling, optional GeoLite/GeoIP City, fallback, registration country and cached Tor list.");

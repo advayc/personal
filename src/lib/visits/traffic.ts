@@ -48,7 +48,9 @@ export function dashboardTraffic(visit: { traffic?: string; agent?: string | nul
   if (kind !== "legacy" || !visit.agent) return kind;
   if (reportedAutomation(visit.agent)) return "bot";
   // A browser signature is evidence of a browser client and can be imitated.
-  return /(?:Firefox|Chrome|Chromium|Safari|Edg|OPR|MSIE)\/\d|Trident\/\d/i.test(visit.agent) ? "browser" : "legacy";
+  return /(?:Firefox|Chrome|Chromium|Safari|Edg|OPR|MSIE)\/\d|Trident\/\d|AppleWebKit\/\d.*\bMobile\//i.test(visit.agent)
+    ? "browser"
+    : "legacy";
 }
 
 export const TRAFFIC_GROUP_LABELS = { browser: "browser", automation: "automated", unknown: "unknown" } as const;

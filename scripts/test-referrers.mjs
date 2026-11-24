@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { landingReferrerEvidence, referringDomain } from "../src/lib/visits/shared.ts";
+import { clickMarker, landingCampaignEvidence, landingReferrerEvidence, referringDomain } from "../src/lib/visits/shared.ts";
 import { sourceOf } from "../src/lib/visits/source.ts";
 
 const site = "advayc.ca";
@@ -79,4 +79,42 @@ assert.deepEqual(landingReferrerEvidence("https://www.linkedin.com/in/example?to
 assert.equal(sourceOf({ utmSource: "google" }).label, "google (link tag)");
 assert.equal(sourceOf({ referrer: "workspace.google.com", utmSource: "google" }).label, "workspace.google.com");
 
-console.log("PASS: portfolio aliases, related domains, regional Google hosts and products, Android referrers and sanitization.");
+for (const [url, key, path] of [
+  ["https://old.reddit.com/r/programming/comments/abc123/portfolio/?utm_source=private", "reddit", "/r/programming/comments/abc123/portfolio/"],
+  ["https://bsky.app/profile/example.bsky.social/post/abcdef#hidden", "bluesky", "/profile/example.bsky.social/post/abcdef"],
+  ["https://www.tiktok.com/@author/video/12345678?token=private", "tiktok", "/@author/video/12345678"],
+  ["https://youtu.be/dQw4w9WgXcQ?si=private", "youtube", "/dQw4w9WgXcQ"],
+  ["https://www.youtube.com/shorts/dQw4w9WgXcQ?si=private", "youtube", "/shorts/dQw4w9WgXcQ"],
+  ["https://mail.yahoo.com/d/folders/1/messages/session-private", "yahoo-mail", null],
+  ["https://search.yahoo.com/search?p=private", "yahoo-search", null],
+  ["https://www.youtube.com/watch?v=private", "youtube", null],
+  ["https://www.reddit.com/message/inbox/", "reddit", null],
+  ["https://www.tiktok.com.example.org/@author/video/12345678", "other", null],
+]) {
+  const referrer = landingReferrerEvidence(url, site);
+  assert.equal(referrer.referrerPath, path, url);
+  assert.equal(sourceOf(referrer).key, key, url);
+  assert.equal(sourceOf(referrer).evidence, "document");
+}
+
+assert.deepEqual(landingReferrerEvidence("https://private-user@example.com/private", site), {});
+assert.equal(sourceOf({ referrer: "github.com", referrerVia: "request" }).evidence, "request");
+assert.equal(sourceOf({ referrer: "android-app://com.openai.chatgpt" }).key, "chatgpt");
+assert.equal(sourceOf({ referrer: "android-app://com.reddit.frontpage" }).evidence, "android");
+assert.equal(sourceOf({ agent: "[FBAN/MessengerForiOS;FBAV/123.4;]" }).evidence, "app");
+assert.equal(sourceOf({ agent: "[FBAN/MessengerForiOS;FBAV/123.4;]" }).key, "messenger");
+assert.equal(sourceOf({ agent: "[FB_IAB/FB4A;FBAV/123.4;]" }).key, "facebook");
+assert.equal(sourceOf({}).evidence, "missing");
+assert.equal(sourceOf({ internal: true, utmSource: "linkedin" }).evidence, "internal");
+
+const campaign = landingCampaignEvidence(new URLSearchParams("utm_source=linkedin&utm_medium=social&gclid=some-click-id&ref=%2Fprivate"));
+assert.deepEqual(campaign, { utmSource: "linkedin", utmMedium: "social", refTag: null, clickMarker: "gclid" });
+assert.equal(sourceOf(campaign).evidence, "link");
+assert.equal(sourceOf({ ...campaign, referrer: "github.com" }).key, "github");
+assert.equal(sourceOf({ clickMarker: "fbclid" }).label, "tagged link (source unknown)");
+assert.equal(sourceOf({ utmMedium: "email" }).label, "tagged link (source unknown)");
+assert.equal(landingCampaignEvidence(new URLSearchParams("gclid=one&msclkid=two")).clickMarker, null);
+assert.equal(landingCampaignEvidence(new URLSearchParams("fbclid=")).clickMarker, null);
+assert.equal(clickMarker("some-click-id"), null);
+
+console.log("PASS: referral provenance, portfolio aliases, source host and app detection, sanitized public paths, and campaign evidence.");

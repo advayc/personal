@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { browserOptsOut, campaignTag, COLLECT_PATH, isPortfolioPage, landingReferrerEvidence } from "@/lib/visits/shared";
+import { browserOptsOut, COLLECT_PATH, isPortfolioPage, landingCampaignEvidence, landingReferrerEvidence } from "@/lib/visits/shared";
 
 function landingEvidence(url: URL) {
   return landingReferrerEvidence(document.referrer, url.hostname);
@@ -76,8 +76,7 @@ export default function VisitTracking({ page, eligible }: { page: string; eligib
       const requestReceipt = Boolean(current.id) && !current.interacted && !webdriver;
       void postVisit({
         path, ...current.evidence, eventId: current.id, requestReceipt,
-        utmSource: campaignTag(url.searchParams.get("utm_source")),
-        refTag: campaignTag(url.searchParams.get("ref")),
+        ...landingCampaignEvidence(url.searchParams),
         signals: { interacted: current.interacted, webdriver },
       }, Boolean(current.id)).then(async (response) => {
         if (!requestReceipt || response?.status !== 200) return;

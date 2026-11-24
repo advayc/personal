@@ -40,7 +40,9 @@ const SOURCES: [DomainRule, string, string][] = [
   [/(^|\.)search\.brave\.com$/, "brave", "brave search"],
   [/(^|\.)ecosia\.org$/, "ecosia", "ecosia"],
   [/(^|\.)kagi\.com$/, "kagi", "kagi"],
-  [/(^|\.)(search\.yahoo\.com|yahoo\.com)$/, "yahoo", "yahoo"],
+  [/^mail\.yahoo\.com$/, "yahoo-mail", "Yahoo Mail"],
+  [/(^|\.)search\.yahoo\.com$/, "yahoo-search", "Yahoo Search"],
+  [/(^|\.)yahoo\.com$/, "yahoo", "yahoo"],
   [/(^|\.)startpage\.com$/, "startpage", "startpage"],
   [/(^|\.)naver\.com$/, "naver", "naver"],
   [/(^|\.)baidu\.com$/, "baidu", "baidu"],
@@ -52,6 +54,7 @@ const SOURCES: [DomainRule, string, string][] = [
   [/^(?:gemini\.google(?:\.com)?|bard\.google\.com)$/, "gemini", "gemini"],
   [/(^|\.)grok\.com$/, "grok", "grok"],
   [/(^|\.)copilot\.microsoft\.com$/, "copilot", "copilot"],
+  [/(^|\.)mistral\.ai$/, "mistral", "Mistral"],
   [/(^|\.)huggingface\.co$/, "huggingface", "hugging face"],
   [/(^|\.)arxiv\.org$/, "arxiv", "arxiv"],
   [/^scholar\.google\.(?:com|ca|co\.uk|com\.au|co\.in|co\.jp|de|fr|it|es|nl|com\.br|com\.mx|co\.nz)$/, "scholar", "google scholar"],
@@ -75,7 +78,7 @@ const SOURCES: [DomainRule, string, string][] = [
   [/^news\.ycombinator\.com$/, "hackernews", "hacker news"],
   [/(^|\.)(ycombinator\.com|workatastartup\.com)$/, "ycombinator", "y combinator"],
   [/(^|\.)producthunt\.com$/, "producthunt", "product hunt"],
-  [/(^|\.)reddit\.com$/, "reddit", "reddit"],
+  [/(^|\.)(reddit\.com|redd\.it)$/, "reddit", "reddit"],
   [/(^|\.)stackoverflow\.com$|(^|\.)stackexchange\.com$/, "stackoverflow", "stack overflow"],
   [/(^|\.)quora\.com$/, "quora", "quora"],
   [/(^|\.)medium\.com$/, "medium", "medium"],
@@ -93,10 +96,11 @@ const SOURCES: [DomainRule, string, string][] = [
   [/(^|\.)zoom\.us$/, "zoom", "zoom"],
   [/(^|\.)signal\.org$/, "signal", "signal"],
   [/(^|\.)(instagram\.com|instagr\.am)$/, "instagram", "Instagram"],
-  [/(^|\.)(facebook\.com|fb\.com|fb\.me)$/, "facebook", "facebook"],
+  [/(^|\.)(facebook\.com|fb\.com|fb\.me|fb\.watch)$/, "facebook", "facebook"],
   [/(^|\.)(messenger\.com|m\.me)$/, "messenger", "messenger"],
   [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube", "youtube"],
   [/(^|\.)twitch\.tv$/, "twitch", "twitch"],
+  [/(^|\.)tiktok\.com$/, "tiktok", "TikTok"],
   [/(^|\.)vimeo\.com$/, "vimeo", "vimeo"],
   [/(^|\.)threads\.(net|com)$/, "threads", "threads"],
   [/(^|\.)bsky\.app$/, "bluesky", "bluesky"],
@@ -114,6 +118,7 @@ const SOURCES: [DomainRule, string, string][] = [
   [/(^|\.)spotify\.com$/, "spotify", "spotify"],
   [/(^|\.)meetup\.com$/, "meetup", "meetup"],
   [/(^|\.)linktr\.ee$/, "linktree", "linktree"],
+  [/(^|\.)beacons\.ai$/, "beacons", "Beacons"],
   [/(^|\.)notion\.(so|site)$/, "notion", "notion"],
 ];
 
@@ -121,7 +126,13 @@ const ANDROID_SOURCES = new Map<string, [string, string]>([
   ["android-app://com.linkedin.android", ["linkedin", "LinkedIn"]],
   ["android-app://com.twitter.android", ["x", "X / Twitter"]],
   ["android-app://com.instagram.android", ["instagram", "Instagram"]],
+  ["android-app://com.instagram.barcelona", ["threads", "Threads"]],
+  ["android-app://com.facebook.katana", ["facebook", "Facebook"]],
+  ["android-app://com.facebook.orca", ["messenger", "Messenger"]],
   ["android-app://com.whatsapp", ["whatsapp", "whatsapp"]],
+  ["android-app://com.reddit.frontpage", ["reddit", "Reddit"]],
+  ["android-app://com.google.android.youtube", ["youtube", "YouTube"]],
+  ["android-app://com.openai.chatgpt", ["chatgpt", "ChatGPT"]],
   ["android-app://com.google.android.gm", ["gmail", "gmail"]],
   ["android-app://com.google.android.googlequicksearchbox", ["google", "Google app"]],
   ["android-app://com.google.android.apps.bard", ["gemini", "gemini"]],
@@ -138,28 +149,44 @@ export function reportedApp(agent?: string | null) {
   if (/\bInstagram[ /][\d.]+/i.test(agent)) return { key: "instagram", label: "Instagram" };
   if (/\bLinkedInApp(?:[ /][\d.]+|\b)/i.test(agent)) return { key: "linkedin", label: "LinkedIn" };
   if (/\bTwitter(?:Android| for iPhone)\b/i.test(agent)) return { key: "x", label: "X / Twitter" };
+  if (/\bFBAN\/(?:MessengerForiOS|Orca-Android)\b/i.test(agent)) return { key: "messenger", label: "Messenger" };
+  if (/\b(?:FBAN\/(?:FBIOS|FB4A)|FB_IAB\/FB4A)\b/i.test(agent)) return { key: "facebook", label: "Facebook" };
   return null;
 }
 
-export function sourceOf(visit: Visit) {
-  if (visit.internal) return { key: "internal", label: "on this site" };
+export const SOURCE_EVIDENCE_LABELS = {
+  internal: "On-site navigation",
+  document: "Browser-reported web referrer",
+  request: "HTTP request referrer",
+  android: "Android app referrer",
+  link: "Landing URL tag",
+  app: "In-app browser user agent",
+  missing: "No referral evidence",
+} as const;
+
+type Attribution = { key: string; label: string; evidence: keyof typeof SOURCE_EVIDENCE_LABELS };
+
+export function sourceOf(visit: Visit): Attribution {
+  if (visit.internal) return { key: "internal", label: "on this site", evidence: "internal" };
   const host = visit.referrer;
   if (host) {
+    const referrerEvidence = visit.referrerVia === "request" ? "request" : "document";
     if (host.startsWith("android-app://")) {
       const app = ANDROID_SOURCES.get(host);
-      return app ? { key: app[0], label: app[1] + " (Android app referrer)" } : { key: "other", label: host };
+      return { key: app?.[0] ?? "other", label: app ? app[1] + " (Android app referrer)" : host, evidence: referrerEvidence === "request" ? "request" : "android" };
     }
-    if (/\.advayc?\.ca$/.test(host.replace(/^www\./, ""))) return { key: "related", label: host + " (related site)" };
+    if (/\.advayc?\.ca$/.test(host.replace(/^www\./, ""))) return { key: "related", label: host + " (related site)", evidence: referrerEvidence };
     const known = SOURCES.find(([rule]) => matchesDomain(rule, host));
-    return known ? { key: known[1], label: known[2] } : { key: "other", label: host };
+    return { key: known?.[1] ?? "other", label: known?.[2] ?? host, evidence: referrerEvidence };
   }
   const tag = visit.utmSource ?? visit.refTag ?? visit.tag;
   if (tag) {
     const value = tag.toLowerCase();
     const known = SOURCES.find(([rule, key]) => matchesDomain(rule, value) || key === value || (key === "x" && value === "twitter"));
-    return { key: known?.[1] ?? "other", label: (known?.[2] ?? tag) + " (link tag)" };
+    return { key: known?.[1] ?? "other", label: (known?.[2] ?? tag) + " (link tag)", evidence: "link" };
   }
   const app = reportedApp(visit.agent);
-  if (app) return { key: app.key, label: app.label + " (in-app browser)" };
-  return { key: "unknown", label: "unknown source" };
+  if (app) return { key: app.key, label: app.label + " (in-app browser)", evidence: "app" };
+  if (visit.clickMarker || visit.utmMedium) return { key: "other", label: "tagged link (source unknown)", evidence: "link" };
+  return { key: "unknown", label: "unknown source", evidence: "missing" };
 }

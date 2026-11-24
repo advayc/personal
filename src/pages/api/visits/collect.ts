@@ -3,24 +3,15 @@ import { randomUUID } from "node:crypto";
 import { isPublishedPage } from "@/lib/portfolioPages";
 import { adminSecret, hasAdminSession, sameOrigin, visitRateBucket } from "@/lib/visits/adminAuth";
 import { connectionIp } from "@/lib/visits/connectionIp";
+import { captureLocation } from "@/lib/visits/captureLocation";
 import { createInteractionReceipt, interactionReceiptTime } from "@/lib/visits/interactionReceipt";
-import { campaignTag, publicReferrerPath, referringDomain, requestHostname } from "@/lib/visits/shared";
+import { campaignTag, clickMarker, publicReferrerPath, referringDomain, requestHostname } from "@/lib/visits/shared";
 import { hasVisitStore, recordInteraction, recordVisit } from "@/lib/visits/store";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { browserTraffic } from "@/lib/visits/traffic";
 
 export const config = { api: { bodyParser: { sizeLimit: "2kb" } } };
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-
-function geo(value: unknown, encoded = false) {
-  if (process.env.VERCEL !== "1" || typeof value !== "string" || value.length > 200) return null;
-  try {
-    const decoded = encoded ? decodeURIComponent(value) : value;
-    return decoded.trim().slice(0, 80) || null;
-  } catch {
-    return null;
-  }
-}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -37,7 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const agent = req.headers["user-agent"] ?? "";
-  const { path, referrer, tag, utmSource, refTag, internal, previousPath, referrerPath, signals, eventId, interactionReceipt, requestReceipt } = req.body ?? {};
+  const { path, referrer, tag, utmSource, utmMedium, refTag, internal, previousPath, referrerPath, signals, eventId, interactionReceipt, requestReceipt } = req.body ?? {};
   if (!isPublishedPage(path)) return res.status(400).end();
   // The document request already represents this kind of automation.
   if (reportedAutomation(agent)) return res.status(204).end();
@@ -71,15 +62,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       at: now,
       path: canonicalPath,
       requestedHost,
-      city: geo(req.headers["x-vercel-ip-city"], true),
-      region: geo(req.headers["x-vercel-ip-country-region"]),
-      country: geo(req.headers["x-vercel-ip-country"]),
+      ...captureLocation((name) => req.headers[name], vercel && Boolean(ip)),
       referrer: host,
       referrerPath: publicReferrerPath(host, referrerPath),
       internal: onSite,
       previousPath: onSite && isPublishedPage(previousPath) ? previousPath.replace(/\/$/, "") || "/" : null,
       utmSource: campaignTag(utmSource),
+      utmMedium: campaignTag(utmMedium),
       refTag: campaignTag(refTag),
+      clickMarker: clickMarker(req.body?.clickMarker),
       ip,
       ipSource: ip ? (vercel ? "Vercel" : "socket") : null,
       agent: agent.slice(0, 384) || null,
