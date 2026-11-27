@@ -146,19 +146,19 @@ export default function Home() {
           </p>
           <ul className="intro-achievements">
             <li>
-              won a <Link href="/projects/gq-planets">NASA</Link> hackathon at 16 with an exoplanet detection
-              tool (ml).
+              won a <Link href="/projects/gq-planets">NASA</Link> hackathon twice at 16 & 17 with an exoplanet detection
+              tool (ml) / climate sivualiaztion and projection model.
             </li>
             <li>
               went viral on{" "}
               <PreviewLink
                 href="https://x.com/advay_c/status/2109717441349640238"
-                title="6 Jane Street puzzles in a row"
+                title="7 Jane Street puzzles in a row"
                 description="The streak that reached more than 500,000 views."
               >
                 X
               </PreviewLink>{" "}
-              (500k+ views) after solving 6{" "}
+              (500k+ views) after solving 7{" "}
               <PreviewLink
                 href="https://www.janestreet.com/puzzles/archive/"
                 title="Jane Street puzzles"
