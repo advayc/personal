@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import { FiX } from "react-icons/fi";
 
 const versions = [
-  { label: "2024", date: "2023", href: "/versions/1" },
+  { label: "2024", date: "2024", href: "/versions/1" },
   { label: "june 2026", date: "2025", href: "/versions/2" },
   { label: "current", date: "2026", href: "/" },
 ] as const;
