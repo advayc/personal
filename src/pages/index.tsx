@@ -146,8 +146,8 @@ export default function Home() {
           </p>
           <ul className="intro-achievements">
             <li>
-              won a <Link href="/projects/gq-planets">NASA</Link> hackathon twice at 16 & 17 with an exoplanet detection
-              tool (ml) / climate visualization and projection model.
+              won at NASA Space Apps twice with <Link href="/projects/gq-planets">GQ Planets</Link>, an exoplanet detector,
+              and <Link href="/projects/gq-atlas">GQ Atlas</Link>, a climate explorer and projection model.
             </li>
             <li>
               went viral on{" "}

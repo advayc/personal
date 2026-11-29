@@ -13,39 +13,42 @@ export default function Projects() {
         </a>
       </header>
       <ul className="project-list">
-        {projects.map((project, index) => (
-          <li key={project.slug} className="project-row">
-            <Link
-              href={`/projects/${project.slug}`}
-              className="project-row-copy"
-              prefetch={false}
-            >
-              <div className="project-title-line">
-                <h2>{project.title}</h2>
-                <time>{project.year}</time>
-              </div>
-              <p>{project.summary}</p>
-              {project.stack && (
-                <span className="project-stack">{project.stack}</span>
+        {projects.map((project, index) => {
+          const thumbnail = project.thumbnail || project.image;
+          return (
+            <li key={project.slug} className="project-row">
+              <Link
+                href={`/projects/${project.slug}`}
+                className="project-row-copy"
+                prefetch={false}
+              >
+                <div className="project-title-line">
+                  <h2>{project.title}</h2>
+                  <time>{project.year}</time>
+                </div>
+                <p>{project.summary}</p>
+                {project.stack && (
+                  <span className="project-stack">{project.stack}</span>
+                )}
+                <span className="project-arrow" aria-hidden="true">
+                  <FiArrowRight />
+                </span>
+              </Link>
+              {thumbnail && (
+                <ProjectImage
+                  className="project-thumbnail"
+                  priority={index === 0}
+                  animated={project.animated}
+                  src={thumbnail}
+                  alt={project.imageAlt || project.title}
+                  width={project.thumbnailWidth || project.imageWidth || 640}
+                  height={project.thumbnailHeight || project.imageHeight || 400}
+                  sizes="(max-width: 540px) calc(100vw - 48px), 260px"
+                />
               )}
-              <span className="project-arrow" aria-hidden="true">
-                <FiArrowRight />
-              </span>
-            </Link>
-            {project.image && (
-              <ProjectImage
-                className="project-thumbnail"
-                priority={index === 0}
-                animated={project.animated}
-                src={project.thumbnail || project.image}
-                alt={project.imageAlt || project.title}
-                width={project.thumbnailWidth || project.imageWidth || 640}
-                height={project.thumbnailHeight || project.imageHeight || 400}
-                sizes="(max-width: 540px) calc(100vw - 48px), 260px"
-              />
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </SiteLayout>
   );

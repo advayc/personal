@@ -1,0 +1,117 @@
+.section { margin: clamp(48px, 8vw, 84px) 0 0; }
+.section h2 { margin: 0; font-size: clamp(25px, 4vw, 34px); letter-spacing: -.035em; }
+.section header p { max-width: 65ch; margin: 10px 0 23px; color: var(--muted); line-height: 1.6; }
+.sandbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(240px, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--wash);
+}
+ 
+.mapSide { min-width: 0; display: flex; flex-direction: column; }
+.mapPane { min-width: 0; background: #edf0e8; color: #314138; }
+.map { display: block; width: 100%; height: auto; background: #e0e5d9; }
+.orange { --route: #a24022; --route-label: #f2825f; }
+.teal { --route: #096a64; --route-label: #55c6b7; }
+
+.routeHalo, .routeLine, .candidateLine, .bestLine {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.routeHalo { stroke: #fffaf3; stroke-width: 8; }
+.routeLine, .candidateLine, .bestLine { stroke: var(--route); stroke-width: 4; }
+.routeLine { animation: trace 520ms ease-out both; }
+.candidateLine { stroke-dasharray: .025 .017; }
+.bestLine { opacity: .52; }
+@keyframes trace {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
+.endpoint { color: #fff; }
+.endpoint circle, .car rect { fill: var(--route); stroke: #fffaf3; stroke-width: 2; }
+.stop circle { fill: #fffaf3; stroke: var(--route); stroke-width: 2; }
+.stop text { fill: var(--route); font-size: 15px; font-weight: 700; }
+.stop .pulse { fill: none; stroke-width: 3; animation: pulse 630ms ease-out both; }
+@keyframes pulse { from { transform: scale(.85); } to { transform: scale(1.5); opacity: 0; } }
+.car path { fill: #fffaf3; }
+
+.mapFooter { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 15px; padding: 7px 12px; }
+.attribution { font-size: 10px; }
+.attribution a:hover { text-decoration: underline; }
+.legend, .playback { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.legend span, .playback button, .drive, .architecture a { display: inline-flex; align-items: center; gap: 6px; }
+.legend span { font-size: 12px; }
+.legend i { width: 12px; border-top: 2px dashed; }
+
+.timeline { order: -1; display: grid; gap: 9px; align-content: start; padding: 15px; border-bottom: 1px solid var(--line); }
+.playback { gap: 6px; }
+.playback button, .drive {
+  min-height: 44px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+.playback button:first-child, .drive { background: #263d31; color: #fff; }
+.playback button:hover:not(:disabled), .drive:hover { border-color: var(--accent); }
+.playback button:disabled { opacity: .4; }
+.timeline label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline input { grid-column: 1 / -1; width: 100%; height: 34px; margin: 0; accent-color: var(--accent); }
+
+.controls { padding: 17px; display: grid; align-content: start; gap: 11px; border-left: 1px solid var(--line); }
+.objective { display: grid; gap: 5px; font-size: 13px; }
+.objective select { width: 100%; min-height: 44px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--line); color: var(--ink); background: var(--paper); font: inherit; }
+.result h3 { margin: 0 0 4px; font-size: 18px; }
+.result p { margin: 0; min-height: 3em; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.metrics { display: flex; gap: 20px; margin: 10px 0; }
+.metrics dt { color: var(--muted); font-size: 12px; }
+.metrics dd { margin: 0; font-size: 19px; font-variant-numeric: tabular-nums; }
+.routes { margin: 0; padding: 0; list-style: none; display: grid; }
+.routes li { padding: 7px 0; border-top: 1px solid var(--line); }
+.routes li > div:first-child { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.routes li > div:first-child i { display: inline-block; width: 13px; height: 4px; border-radius: 3px; margin-right: 4px; vertical-align: middle; background: var(--route-label); outline: 1px solid var(--route); }
+.routes strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.routes small { color: var(--muted); font-size: 12px; }
+.drive { width: fit-content; }
+@media (prefers-reduced-motion: reduce) {
+  .routeLine, .stop .pulse { animation: none; }
+}
+.note { margin: 9px 0 0; color: var(--muted); font-size: 13px; }
+.architecture { margin-top: 32px; }
+.architecture h3 { font-size: 19px; margin: 0 0 12px; }
+.architecture dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0 0 15px; }
+.architecture dl div { padding-top: 12px; border-top: 1px solid var(--line); }
+.architecture dt { font-weight: 550; }
+.architecture dd { color: var(--muted); margin: 7px 0 0; font-size: 14px; line-height: 1.6; }
+.architecture a { min-height: 44px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 700px) {
+  .sandbox, .architecture dl { grid-template-columns: minmax(0, 1fr); }
+  .controls { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+.board { display: block; width: 100%; height: auto; max-height: 148px; margin: 2px auto 6px; }
+.tile { transition: transform 760ms cubic-bezier(.2,.75,.27,1); }
+.phases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; max-width: 470px; }
+.phases button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  text-align: left;
+  font-size: 13px;
+}
+.phases button[aria-current], .phases button:hover { color: var(--ink); border-color: var(--accent); }
+.result .order { display: block; margin-top: 2px; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+
+.boardPane { padding: 10px 14px 0; border-bottom: 1px solid var(--line); }
+.boardPane h3 { margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+
+@media (min-width: 1000px) { .phases { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: none; } }

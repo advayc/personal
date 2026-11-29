@@ -1,0 +1,330 @@
+.showcase {
+  width: min(100%, 1040px);
+  margin: 0 auto clamp(44px, 7vw, 72px);
+}
+
+.screenControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+}
+
+.screenControls button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.screenControls button:hover {
+  color: var(--ink);
+  background: var(--wash);
+}
+
+.screenControls button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  align-items: center;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.screenImage {
+  min-width: 0;
+  overflow: hidden;
+  background: #eeeee6;
+  border-radius: 4px 0 0 4px;
+}
+
+.screenImage :global(.project-image-zoom) {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.4;
+  border: 0;
+  background: transparent;
+}
+
+.screenImage :global(.project-image-zoom) > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.screenCaption {
+  padding: clamp(20px, 4vw, 48px);
+}
+
+.screenCaption h2,
+.detailSection h2 {
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  line-height: 1.14;
+  letter-spacing: -.027em;
+  font-weight: 480;
+  text-wrap: balance;
+}
+
+.screenCaption p,
+.methodSteps p,
+.example p {
+  margin: .8rem 0 0;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.details {
+  width: min(100%, 1040px);
+  margin: 0 auto;
+}
+
+.detailSection {
+  margin-top: clamp(46px, 8vw, 80px);
+  padding-top: clamp(22px, 4vw, 34px);
+  border-top: 1px solid var(--line);
+}
+
+.methodLayout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 28px clamp(24px, 4vw, 48px);
+  margin: 26px 0 28px;
+}
+
+.methodSteps {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.methodSteps li {
+  padding-inline-start: 6px;
+}
+
+.methodSteps li + li {
+  margin-top: 1.2rem;
+}
+
+.methodSteps li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.methodSteps h3,
+.example h3 {
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.methodSteps p,
+.example p {
+  margin-top: .3rem;
+}
+
+.formula {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.projectionFigure,
+.deck figure {
+  margin: 0;
+}
+
+.projectionFigure :global(.project-image-zoom) {
+  border-radius: 5px;
+}
+
+.projectionFigure figcaption,
+.deck figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.example {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px clamp(24px, 4vw, 48px);
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--wash);
+  border-radius: 5px;
+}
+
+.yearControls label,
+.rangeYears {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.yearControls input {
+  display: block;
+  width: 100%;
+  height: 26px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.rangeYears {
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.estimate {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.estimate output {
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.methodLinks,
+.deckHeading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.methodLinks {
+  margin-top: 12px;
+}
+
+.deckHeading {
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+
+.textLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-size: .875rem;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: .22em;
+}
+
+.textLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.textLink svg,
+.deckToolbar button svg {
+  flex: none;
+}
+
+.deck {
+  max-width: 850px;
+}
+
+.deckToolbar {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+
+.deckToolbar button,
+.deckToolbar select {
+  min-height: 44px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: .875rem;
+}
+
+.deckToolbar button {
+  display: grid;
+  min-width: 44px;
+  place-items: center;
+}
+
+.deckToolbar button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.deckToolbar button:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+.deckToolbar select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+}
+
+.deck :global(.project-image-zoom) {
+  border-radius: 5px;
+}
+
+.deck :global(.project-image-zoom) > img {
+  max-height: none;
+}
+
+@media (max-width: 760px) {
+  .methodLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .viewer,
+  .example {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .screenControls {
+    gap: 2px 4px;
+  }
+
+  .screenControls button {
+    padding-inline: 8px;
+  }
+
+  .screenImage {
+    border-radius: 4px 4px 0 0;
+  }
+
+  .screenCaption {
+    padding: 15px;
+  }
+
+  .screenCaption p {
+    margin-top: .4rem;
+  }
+
+  .deckHeading {
+    gap: 0 20px;
+  }
+}

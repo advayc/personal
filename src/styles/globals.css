@@ -242,7 +242,7 @@ body.selecting::after { z-index: 90; }
 .experiments-note svg { width: 13px; display: inline; vertical-align: middle; }
 .back-link { color: var(--muted); font-size: 13px; margin-bottom: 30px; }
 .back-link svg { width: 14px; }
-.project-links { display: flex; gap: 25px; font-size: 14px; }
+.project-links { display: flex; flex-wrap: wrap; gap: 10px 25px; font-size: 14px; }
 .project-links svg { width: 14px; }
 .project-demo { margin: 0 0 43px; }
 .project-demo img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
@@ -804,3 +804,9 @@ html[data-site-version-fallback="enter"] #__next > :first-child { animation:site
 .portrait-wrapper { position:relative; width:100%; height:100%; }
 .portrait-wrapper img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }
 .portrait-wrapper .portrait-ascii { position:absolute; inset:0; }
+
+@media (max-width: 660px) {
+  .back-link:has(+ .app-project) { margin-bottom: 18px; }
+  .app-project .page-intro > p { margin: 9px 0 12px; line-height: 1.45; }
+  .app-project .project-links { column-gap: 13px; }
+}

@@ -1,0 +1,233 @@
+import { useEffect, useId, useState } from "react";
+import { FiArrowRight, FiFlag, FiMapPin, FiPause, FiPlay } from "react-icons/fi";
+import { driverPosition, maxCandidates, position, searches, type Goal, type Route, type SearchStep } from "./sevaRoutePlanner";
+import SevaDispatchBoard from "./SevaDispatchBoard";
+import styles from "./SevaRouting.module.css";
+
+const stageNames = ["Initial assignment", "Try a swap", "Check another plan", "Best assignment"] as const;
+const demonstrations = {
+  total: selectDemonstration(searches.total),
+  longest: selectDemonstration(searches.longest),
+};
+
+function selectDemonstration(steps: SearchStep[]) {
+  return [steps[0], steps[1], steps.find((step) => step.status === "candidate")!, steps[steps.length - 1]];
+}
+
+const colours = [styles.orange, styles.teal];
+const driveDuration = 8800;
+
+function RouteCar({ route, travelled }: { route: Route; travelled: number }) {
+  const car = driverPosition(route, travelled);
+  return (
+    <g className={styles.car} transform={`translate(${car.x} ${car.y}) rotate(${car.angle})`}>
+      <rect x="-14" y="-8" width="28" height="16" rx="5" />
+      <path d="M2 -5h4l3 3v4L6 5H2Z" />
+    </g>
+  );
+}
+
+function RouteMap({ step, previous, progress }: { step: SearchStep; previous?: SearchStep; progress: number | null }) {
+  const title = useId();
+  const description = useId();
+  const rejected = step.status === "candidate";
+  const points = (route: SearchStep["plan"]["routes"][number]) =>
+    route.points.map(position).map(({ x, y }) => `${x},${y}`).join(" ");
+
+  return (
+    <div className={styles.mapPane}>
+      <svg className={styles.map} viewBox="0 0 670 358" role="img" aria-labelledby={`${title} ${description}`}>
+        <title id={title}>Two volunteer routes across the western Greater Toronto Area</title>
+        <desc id={description}>{step.plan.routes.map((route, index) =>
+          `Volunteer ${index + 1} starts at ${route.points[0].name}, then visits ${route.points.slice(1, -1).map((point) => point.name).join(", ")}.`
+        ).join(" ")}</desc>
+        <image href="/projects/seva-eats/route-map.webp" width="670" height="358" aria-hidden="true" />
+        {rejected && step.best.routes.map((route, index) => (
+          <polyline key={index} className={`${styles.bestLine} ${colours[index]}`} points={points(route)} />
+        ))}
+        {step.plan.routes.map((route, index) => (
+          <g key={index} className={colours[index]}>
+            {!rejected && <polyline className={styles.routeHalo} points={points(route)} />}
+            <polyline key={points(route)} className={rejected ? styles.candidateLine : styles.routeLine}
+              pathLength="1" points={points(route)} />
+          </g>
+        ))}
+        {step.plan.routes.map((route, index) => (
+          <g key={index} className={colours[index]}>
+            {route.points.map((point, order) => {
+              const { x, y } = position(point);
+              const first = order === 0;
+              const last = order === route.points.length - 1;
+              const moved = !first && !last && previous && !previous.plan.routes[index].points.includes(point);
+              return (
+                <g key={point.name} transform={`translate(${x} ${y})`} className={first || last ? styles.endpoint : styles.stop}>
+                  <title>{first || last ? point.name : `Stop ${point.name}, volunteer ${index + 1}, visit ${order}`}</title>
+                  {moved && <circle className={styles.pulse} r="17" />}
+                  <circle r={first || last ? 15 : 13} />
+                  {first && <FiMapPin x="-9" y="-9" width="18" height="18" aria-hidden="true" />}
+                  {last && <FiFlag x="-8" y="-8" width="16" height="16" aria-hidden="true" />}
+                  {!first && !last && <text y="5" textAnchor="middle">{point.name}</text>}
+                </g>
+              );
+            })}
+            {progress !== null && <RouteCar route={route} travelled={progress * step.plan.longest} />}
+          </g>
+        ))}
+      </svg>
+      <div className={styles.mapFooter}>
+        <div className={styles.legend}>
+          <span><FiMapPin aria-hidden="true" /> Pickup</span>
+          <span><FiFlag aria-hidden="true" /> Endpoint</span>
+          {rejected && <span><i /> Candidate route</span>}
+        </div>
+        <div className={styles.attribution}>
+          <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function describeStep(step: SearchStep, goal: Goal, before: SearchStep) {
+  const metric = goal === "total" ? "total distance" : "longest route";
+  const savings = (before.plan[goal] - step.plan[goal]).toFixed(1);
+  if (step.status === "baseline") return "Start by taking turns assigning the five drop-offs in request order.";
+  if (step.status === "candidate") return `The dashed trial adds ${(step.plan[goal] - step.best[goal]).toFixed(1)} km to the ${metric}. The planner keeps the current best plan.`;
+  if (step.status === "improvement") return `The first trial moves stops between volunteers and cuts ${savings} km from the ${metric}. The planner keeps it for now.`;
+  return `After testing all ${maxCandidates} plans, this assignment saves ${savings} km on the ${metric} compared with the starting plan.`;
+}
+
+export default function SevaRouting() {
+  const heading = useId();
+  const [goal, setGoal] = useState<Goal>("total");
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [driveStart, setDriveStart] = useState<number | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const steps = demonstrations[goal];
+  const step = steps[index];
+  const last = steps.length - 1;
+  const atEnd = index === last;
+
+  useEffect(() => {
+    if (!playing) return;
+    const timeout = window.setTimeout(() => {
+      if (atEnd) {
+        setPlaying(false);
+        setProgress(0);
+        setDriveStart(0);
+      } else {
+        setIndex(index + 1);
+      }
+    }, index === 0 ? 1100 : atEnd ? 1750 : 3100);
+    return () => window.clearTimeout(timeout);
+  }, [playing, atEnd, index]);
+
+  useEffect(() => {
+    if (driveStart === null) return;
+    let frame: number;
+    let start: number | undefined;
+    const animate = (now: number) => {
+      start ??= now;
+      const fraction = Math.min(1, driveStart + (now - start) / driveDuration);
+      setProgress(fraction);
+      if (fraction < 1) frame = requestAnimationFrame(animate);
+      else setDriveStart(null);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [driveStart]);
+
+  function seek(next: number) {
+    setPlaying(false);
+    setDriveStart(null);
+    setProgress(null);
+    setIndex(next);
+  }
+
+  return (
+    <section id="route-planner" className={styles.section} aria-labelledby={heading}>
+      <header>
+        <h2 id={heading}>How Seva plans delivery routes</h2>
+        <p>Each tile is one meal drop-off. Watch the planner move tiles between two volunteers, compare their routes, and keep the best assignment.</p>
+      </header>
+      <div className={styles.sandbox}>
+        <div className={styles.mapSide}>
+          <div className={styles.boardPane}>
+            <h3>Drop-off order</h3>
+            <SevaDispatchBoard routes={step.plan.routes} />
+          </div>
+          <RouteMap step={step} previous={steps[index - 1]} progress={progress} />
+          <div className={styles.timeline}>
+            <div className={styles.playback}>
+              <button type="button" onClick={() => {
+                if (playing) return setPlaying(false);
+                if (atEnd) seek(0);
+                setPlaying(true);
+              }}>
+                {playing ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+                {playing ? "Pause search" : atEnd ? "Replay optimization" : index === 0 ? "Watch optimization" : "Resume search"}
+              </button>
+            </div>
+            <div className={styles.phases} role="group" aria-label="Optimization stages">
+              {stageNames.map((label, i) => (
+                <button key={label} type="button" aria-current={index === i ? "step" : undefined} onClick={() => seek(i)}>{label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className={styles.controls}>
+          <label className={styles.objective}>
+            Optimize for
+            <select value={goal} onChange={(event) => {
+              setGoal(event.currentTarget.value === "longest" ? "longest" : "total");
+              seek(0);
+            }}>
+              <option value="total">Least combined distance</option>
+              <option value="longest">Shorten the longest route</option>
+            </select>
+          </label>
+          <div className={styles.result} aria-live={playing ? "off" : "polite"} aria-atomic="true">
+            <h3>{stageNames[index]}</h3>
+            <p>{describeStep(step, goal, steps[0])}</p>
+            <dl className={styles.metrics}>
+              <div><dt>Combined</dt><dd>{step.plan.total.toFixed(1)} km</dd></div>
+              <div><dt>Longest</dt><dd>{step.plan.longest.toFixed(1)} km</dd></div>
+            </dl>
+            <ul className={styles.routes}>
+              {step.plan.routes.map((route, i) => (
+                <li key={i} className={colours[i]}>
+                  <div><span><i /> Volunteer {i + 1}</span><strong>{route.length.toFixed(1)} km</strong></div>
+                  <small>{route.points[0].name}</small>
+                  <small className={styles.order}>Stops {route.points.slice(1, -1).map((point) => point.name).join(" → ")}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {atEnd && (
+            <button type="button" className={styles.drive} onClick={() => {
+              setPlaying(false);
+              if (driveStart !== null) return setDriveStart(null);
+              const start = progress === 1 ? 0 : progress ?? 0;
+              setProgress(start);
+              setDriveStart(start);
+            }}>
+              {driveStart !== null ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
+              {driveStart !== null ? "Pause drivers" : progress === 1 ? "Replay drivers" : progress === null ? "Play both routes" : "Resume drivers"}
+            </button>
+          )}
+        </div>
+      </div>
+      <p className={styles.note}>The demo checks all {maxCandidates} eligible plans with a three-stop limit per volunteer. The walkthrough shows two example trials before the final result. The pickup locations are real. Drop-offs and endpoints are fictional, and distances are straight-line estimates.</p>
+      <div className={styles.architecture}>
+        <h3>From meal request to handoff</h3>
+        <dl>
+          <div><dt>Collect requests</dt><dd>A request records the kitchen, meal quantities and handoff details. Dispatch groups approved requests into a driver’s shift.</dd></div>
+          <div><dt>Sequence stops</dt><dd>The dispatch design uses Haversine distance to compare coordinates. Nearest neighbour gives a starting route and 2-opt refines it before the stop order and estimated arrival times are saved.</dd></div>
+          <div><dt>Share progress</dt><dd>The architecture calls for ordered stops in Supabase, driver location updates, and a delivery confirmation tied to each stop.</dd></div>
+        </dl>
+        <a href="https://github.com/Seva-Eats/seva-web/blob/main/docs/ROUTING.md">Read the dispatch design <FiArrowRight aria-hidden="true" /></a>
+      </div>
+    </section>
+  );
+}
