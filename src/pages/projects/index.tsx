@@ -38,9 +38,10 @@ export default function Projects() {
                 <ProjectImage
                   className="project-thumbnail"
                   priority={index === 0}
-                  animated={project.animated}
+                  animated={!project.thumbnail && project.animated}
                   src={thumbnail}
-                  alt={project.imageAlt || project.title}
+                  lightboxSrc={project.thumbnailPreview}
+                  alt={project.thumbnailAlt || project.imageAlt || project.title}
                   width={project.thumbnailWidth || project.imageWidth || 640}
                   height={project.thumbnailHeight || project.imageHeight || 400}
                   sizes="(max-width: 540px) calc(100vw - 48px), 260px"

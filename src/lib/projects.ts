@@ -9,12 +9,13 @@ export type Project = {
   description: string[];
   image?: string;
   thumbnail?: string;
+  thumbnailAlt?: string;
+  thumbnailPreview?: string;
   imageAlt?: string;
   stack: string;
   url?: string;
   urlLabel?: string;
   links?: { label: string; href: string }[];
-  githubLabel?: string;
   imageWidth?: number;
   imageHeight?: number;
   thumbnailWidth?: number;
@@ -28,38 +29,19 @@ export const projects: Project[] = [
     year: "2026",
     title: "Chess Engine & BetterTile",
     summary: "Analyze positions, review games, and read chessboard screenshots with a custom neural network.",
-    description: [
-      "Chess Engine uses Stockfish 19 to analyze positions and review games. Import a Chess.com or Lichess username or game link, paste PGN, or load a PGN file to explore moves, engine lines, accuracy, and game results.",
-      "Position analysis accepts a screenshot, FEN, PGN, or a manually arranged board. BetterTile locates the board and classifies 64 grayscale tiles in a browser worker. Check the detected pieces, castling rights, and side to move before analysis.",
-      "I trained the network from scratch on rendered chess pieces and varied the backgrounds, crop offsets, and lighting. The first convolution finds local patterns in a 32 × 32 tile. More convolutions combine those patterns, and two pooling steps shrink the grid to 4 × 4. A small dense layer turns the features into 13 scores, one for empty and one for each piece and color.",
-      "In a historical benchmark using Fenshot as board finder, the model read 145 of 155 boards exactly, compared with 123 for Fenshot's classifier. The median paired warm scan was 2.84× faster with the same board finder. It flagged all 10 of its incorrect reads. XKCD pieces still caused most of the errors.",
-    ],
-    image: "/projects/chess-tile-cnn/scan.gif",
-    imageWidth: 800,
-    imageHeight: 476,
-    animated: true,
-    thumbnail: "/projects/chess-tile-cnn/scan.png",
-    thumbnailWidth: 800,
-    thumbnailHeight: 476,
-    imageAlt: "Chess Engine scans a board, suggests a move, and reviews an imported Chess.com game",
-    imageCaption: "Screenshot analysis and a Chess.com game review in the engine.",
-    gallery: [{
-      src: "/projects/chess-tile-cnn/network.png",
-      alt: "A white knight tile passes through three stacks of feature maps into 13 class probabilities",
-      caption: "Intermediate activations from the released model.",
-      width: 1280,
-      height: 482,
-    }],
+    description: [],
+    thumbnail: "/projects/chess-tile-cnn/game-review.png",
+    thumbnailPreview: "/projects/chess-tile-cnn/game-review.gif",
+    thumbnailWidth: 640,
+    thumbnailHeight: 500,
+    thumbnailAlt: "Chess Engine reviews the Opera Game, showing the board, move classifications, and Stockfish lines",
     stack: "PyTorch · ONNX · WebAssembly · TypeScript",
+    url: "https://chess.advay.ca/",
+    urlLabel: "open the app",
     github: "https://github.com/advayc/chess-classifier",
     links: [
-      { label: "paper (PDF)", href: "/projects/chess-tile-cnn/report.pdf" },
-      { label: "LaTeX source", href: "https://github.com/advayc/chess-classifier/blob/f9dc66cdbb8f41f70bf352383350d4119017a5bb/docs/vision/report.tex" },
-      { label: "engine npm package", href: "https://www.npmjs.com/package/@advayc/chess-engine" },
+      { label: "classifier npm package", href: "https://www.npmjs.com/package/@advayc/chess-tile-cnn" },
       { label: "model on Hugging Face", href: "https://huggingface.co/advaycc/bettertile-chess-classifier" },
-      { label: "BetterTile package", href: "https://github.com/advayc/chess-classifier/releases/download/chess-tile-cnn-v0.2.0/advayc-bettertile-0.2.0.tgz" },
-      { label: "vision benchmarks", href: "https://github.com/advayc/chess-classifier/tree/main/docs/vision" },
-      { label: "timed comparison", href: "https://github.com/advayc/chess-classifier/releases/download/chess-tile-cnn-v0.2.0/chess-tile-cnn-social.mp4" },
     ],
   },
   {
@@ -112,6 +94,7 @@ export const projects: Project[] = [
       "I worked on Seva Eats with a friend in spring 2026. My work focused on onboarding and route optimization, from helping people find the right path through the app to shortening a volunteer’s trip between drop-offs.",
     ],
     thumbnail: "/projects/seva-banner.png",
+    thumbnailAlt: "Seva Eats logo and wordmark",
     thumbnailWidth: 1920,
     thumbnailHeight: 1080,
     image: "/projects/seva-eats-demo-hq.gif",
@@ -124,8 +107,7 @@ export const projects: Project[] = [
     url: "https://sevaeats.vercel.app/",
     urlLabel: "open web app",
     github: "https://github.com/Seva-Eats/seva-eats",
-    githubLabel: "iOS code",
-    links: [{ label: "web code", href: "https://github.com/Seva-Eats/seva-web" }],
+    links: [{ label: "web GitHub", href: "https://github.com/Seva-Eats/seva-web" }],
   },
   {
     slug: "gq-atlas",
@@ -138,6 +120,7 @@ export const projects: Project[] = [
       "GQ Atlas was my second NASA Space Apps Challenge win, following GQ Planets in 2025.",
     ],
     thumbnail: "/projects/gq-atlas-cover.png",
+    thumbnailAlt: "Earth Trend Atlas banner with a map of temperature anomalies",
     thumbnailWidth: 1200,
     thumbnailHeight: 630,
     image: "/projects/gq-atlas-demo-hq.gif",
@@ -268,7 +251,6 @@ export const projects: Project[] = [
       { label: "API reference", href: "https://docs.advay.ca/api-reference/introduction" },
     ],
     github: "https://github.com/advayc/nums",
-    githubLabel: "GitHub repository",
   },
   {
     slug: "spy",

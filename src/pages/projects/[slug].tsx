@@ -18,13 +18,6 @@ const SevaRouting = dynamic(() => import("@/components/projects/SevaRouting"));
 const NumsShowcase = dynamic(() => import("@/components/projects/NumsShowcase"));
 
 export default function ProjectPage({ project }: { project: Project }) {
-  if (project.slug === "chess-tile-cnn") return (
-    <SiteLayout title={project.title} description={project.summary} wide>
-      <Link className="back-link" href="/projects"><FiArrowLeft aria-hidden="true" /> all projects</Link>
-      <ChessCaseStudy />
-    </SiteLayout>
-  );
-
   const appProject = project.slug === "seva-eats" || project.slug === "spy";
 
   const intro = (
@@ -40,16 +33,16 @@ export default function ProjectPage({ project }: { project: Project }) {
             {project.urlLabel || "visit project"} <FiArrowUpRight aria-hidden="true" />
           </a>
         )}
+        {project.github && (
+          <a href={project.github}>
+            GitHub <FiArrowUpRight aria-hidden="true" />
+          </a>
+        )}
         {project.links?.map((link) => (
           <a key={link.href} href={link.href}>
             {link.label} <FiArrowUpRight aria-hidden="true" />
           </a>
         ))}
-        {project.github && (
-          <a href={project.github}>
-            {project.githubLabel || "source code"} <FiArrowUpRight aria-hidden="true" />
-          </a>
-        )}
       </div>
     </header>
   );
@@ -62,14 +55,14 @@ export default function ProjectPage({ project }: { project: Project }) {
       <article className={`project-article${appProject ? " app-project" : ""}`}>
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
-        {project.slug === "gq-atlas" && <><img src="/projects/earth-trend-banner.png" alt="Earth Trend Atlas: See how the climate has changed where you live" style={{width: "100%", height: "auto", display: "block"}} /><GqAtlasShowcase /></>}
+        {project.slug === "gq-atlas" && <><img src="/projects/gq-atlas-cover.png" alt="Earth Trend Atlas: See how the climate has changed where you live" style={{width: "100%", height: "auto", display: "block"}} /><GqAtlasShowcase /></>}
         {project.slug === "focus" && <FocusBlockDemo />}
         {project.slug === "seva-eats" && <img src="/projects/seva-banner.png" alt="Seva Eats" style={{width: "100%", height: "auto", display: "block"}} />}
         {project.image && (
           <figure
-            className={`project-demo${project.slug === "67-detector" ? " photo-demo" : ""}${project.slug === "wrapped" ? " wrapped-demo-crop" : ""}${project.slug === "chess-tile-cnn" ? " chess-demo-frame" : ""}`}
+            className={`project-demo${project.slug === "67-detector" ? " photo-demo" : ""}${project.slug === "wrapped" ? " wrapped-demo-crop" : ""}`}
           >
-            {["chess-tile-cnn", "sitemaker", "focus", "gq-atlas", "spy", "seva-eats", "gfss-calendar", "wrapped", "miway-leaderboard", "nums", "gq-planets"].includes(project.slug) ? (
+            {["sitemaker", "focus", "gq-atlas", "spy", "seva-eats", "gfss-calendar", "wrapped", "miway-leaderboard", "nums", "gq-planets"].includes(project.slug) ? (
               <ProjectVideo
                 src={`/projects/${project.slug}-demo.mp4`}
                 webmSrc={project.slug === "sitemaker" ? "/projects/sitemaker-demo.webm" : undefined}
@@ -107,18 +100,20 @@ export default function ProjectPage({ project }: { project: Project }) {
             </figcaption>
           </figure>
         )}
-        <section className="project-description">
-          <h2>about the project</h2>
-          {project.description.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-          {project.stack && (
-            <div className="built-with">
-              <span>built with</span>
-              <span>{project.stack}</span>
-            </div>
-          )}
-        </section>
+        {project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
+          <section className="project-description">
+            <h2>about the project</h2>
+            {project.description.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+            {project.stack && (
+              <div className="built-with">
+                <span>built with</span>
+                <span>{project.stack}</span>
+              </div>
+            )}
+          </section>
+        )}
         {project.slug === "wrapped" && (
           <section className="wrapped-how" aria-labelledby="wrapped-how-title">
             <h2 id="wrapped-how-title">how it works</h2>
