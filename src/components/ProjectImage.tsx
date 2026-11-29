@@ -9,6 +9,7 @@ export default function ProjectImage({
   height,
   className,
   lightboxClassName,
+  lightboxSrc,
   priority = false,
   animated = false,
 }: {
@@ -19,9 +20,11 @@ export default function ProjectImage({
   height: number;
   className?: string;
   lightboxClassName?: string;
+  lightboxSrc?: string;
   priority?: boolean;
   animated?: boolean;
 }) {
+  const previewLabel = lightboxSrc ? "Play preview" : "View larger image";
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -39,7 +42,7 @@ export default function ProjectImage({
         className={`project-image-zoom ${className || ""}`}
         ref={opener}
         type="button"
-        aria-label={`View larger image: ${alt}`}
+        aria-label={`${previewLabel}: ${alt}`}
         onClick={() => setLightboxOpen(true)}
       >
         <Image
@@ -52,7 +55,7 @@ export default function ProjectImage({
           unoptimized={direct}
         />
         <span className="zoom-hint" aria-hidden="true">
-          view image ↗
+          {lightboxSrc ? "play preview" : "view image"} ↗
         </span>
       </button>
       {lightboxOpen && createPortal(
@@ -75,7 +78,7 @@ export default function ProjectImage({
             close <kbd>esc</kbd>
           </button>
           <div className="lightbox-image-wrap">
-            <Image src={src} alt={alt} fill sizes="96vw" unoptimized={direct} />
+            <Image src={lightboxSrc || src} alt={alt} fill sizes="96vw" unoptimized />
           </div>
           <p>{alt}</p>
         </dialog>,
