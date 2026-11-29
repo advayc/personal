@@ -810,3 +810,6 @@ html[data-site-version-fallback="enter"] #__next > :first-child { animation:site
   .app-project .page-intro > p { margin: 9px 0 12px; line-height: 1.45; }
   .app-project .project-links { column-gap: 13px; }
 }
+
+.chess-hover-video { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.chess-hover-video video { display: block; width: 100%; height: auto; }

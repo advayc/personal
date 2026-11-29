@@ -6,6 +6,7 @@ import { FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
+const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
 const ProjectVideo = dynamic(() => import("@/components/ProjectVideo"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
 const GqAtlasShowcase = dynamic(() => import("@/components/projects/GqAtlasShowcase"));
@@ -16,6 +17,13 @@ const SevaRouting = dynamic(() => import("@/components/projects/SevaRouting"));
 const NumsShowcase = dynamic(() => import("@/components/projects/NumsShowcase"));
 
 export default function ProjectPage({ project }: { project: Project }) {
+  if (project.slug === "chess-tile-cnn") return (
+    <SiteLayout title={project.title} description={project.summary} wide>
+      <Link className="back-link" href="/projects"><FiArrowLeft aria-hidden="true" /> all projects</Link>
+      <ChessCaseStudy />
+    </SiteLayout>
+  );
+
   const appProject = project.slug === "seva-eats" || project.slug === "spy";
 
   const intro = (

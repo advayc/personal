@@ -7,7 +7,7 @@ export default function ProjectVideo({
   alt,
 }: {
   src: string;
-  webmSrc: string;
+  webmSrc?: string;
   poster: string;
   alt: string;
 }) {
@@ -76,7 +76,7 @@ export default function ProjectVideo({
         }}
       >
         <video ref={preview} poster={poster} muted loop playsInline preload="none" aria-hidden="true">
-          <source src={webmSrc} type="video/webm" />
+          {webmSrc && <source src={webmSrc} type="video/webm" />}
           <source src={src} type="video/mp4" />
         </video>
         <span className="zoom-hint" aria-hidden="true">view demo ↗</span>
@@ -88,7 +88,7 @@ export default function ProjectVideo({
         <div className="lightbox-image-wrap">
           {open && (
             <video poster={poster} controls autoPlay={motionAllowed} loop playsInline muted>
-              <source src={webmSrc} type="video/webm" />
+              {webmSrc && <source src={webmSrc} type="video/webm" />}
               <source src={src} type="video/mp4" />
             </video>
           )}
