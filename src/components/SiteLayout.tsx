@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FiCommand, FiArrowUpRight } from "react-icons/fi";
 import HitCounter from "./HitCounter";
 import PageMetadata from "./PageMetadata";
-import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/lib/site";
+import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/site";
 import ThemeSlider from "./ThemeSlider";
 import SiteHistoryTrigger from "./SiteHistoryTrigger";
 import { accentColors, type AccentColor } from "@/lib/theme";
@@ -100,7 +100,7 @@ export default function SiteLayout({
   const color = backgrounds.find((b) => b.name === background)!.color;
   return (
     <div className={`portfolio${wide ? " portfolio-wide" : ""}`}>
-      <PageMetadata title={title ? `${title} | ${SITE_NAME}` : HOME_TITLE} description={description} />
+      <PageMetadata title={title || HOME_TITLE} description={description} />
       <Head>
         <meta name="theme-color" content={color} />
       </Head>

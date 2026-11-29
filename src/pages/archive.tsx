@@ -237,7 +237,7 @@ export default function Archive() {
   return (
     <main className="flex items-center justify-center min-h-screen">
       <Head>
-        <title>advay chandorkar — archive</title>
+        <title>archive</title>
         <link rel="shortcut icon" href="/favicon.png" />
         {fontFamily.includes('Inter') && (
           <>
