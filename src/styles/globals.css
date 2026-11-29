@@ -182,6 +182,15 @@ body.selecting::after { z-index: 90; }
 .portrait img { width: 100%; height: 100%; object-fit: contain; }
 .portrait .portrait-ascii { position: absolute; inset: 0; opacity: 0; transition: opacity 180ms ease; image-rendering: pixelated; }
 .portrait:hover .portrait-ascii, .portrait:focus-visible .portrait-ascii { opacity: 1; }
+.portrait.is-dither .portrait-ascii { opacity: 0; transition: none; }
+.portrait.is-dither:hover .portrait-ascii,
+.portrait.is-dither:focus-visible .portrait-ascii { opacity: 0; }
+.portrait.is-dither.is-ascii .portrait-ascii { opacity: 1; }
+.portrait.is-dither.is-running .portrait-ascii,
+.portrait.is-dither.is-running .portrait-photo,
+.portrait.is-dither.is-ascii .portrait-photo { opacity: 0; }
+.portrait-dither { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+.portrait.is-running .portrait-dither { opacity: 1; }
 .intro-writing { font-size: 19px; line-height: 1.75; letter-spacing: -.013em; color: var(--muted); }
 .intro-writing p { margin: 0 0 22px; }
 .intro-writing a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); }
@@ -343,7 +352,7 @@ body.selecting::after { z-index: 90; }
 .puzzle-streak svg { width: 12px; height: 12px; }
 
 .portrait { overflow: hidden; }
-.portrait-home { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px; background: var(--accent-color); color: #fff; font-size: 10px; font-weight: 600; line-height: 1.5; letter-spacing: .08em; text-align: center; transform: translateY(100%); transition: transform 180ms ease; }
+.portrait-home { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 3px; background: var(--accent-color); color: #fff; font-size: 10px; font-weight: 600; line-height: 1.5; letter-spacing: .08em; text-align: center; transform: translateY(100%); transition: transform 180ms ease; }
 .portrait:hover .portrait-home, .portrait:focus-visible .portrait-home { transform: translateY(0); }
 
 /* Small, discrete appearance rail, shared with the command center. */
@@ -503,7 +512,6 @@ html[data-background="gray"] .portfolio,html[data-background="black"] .portfolio
 /* Project studies use their full canvas and preserve each image's real shape. */
 .project-article .page-intro,.project-article .project-description,.project-article .next-project { max-width:740px; }
 .project-article .project-demo { width:100%; max-width:1040px; margin:0 auto 54px; }
-.project-article .project-demo.miway-demo { max-width:560px; }
 .project-article .project-demo > .project-image-zoom { width:100%; max-width:1040px; min-height:0; background:transparent; }
 .project-article .project-demo .project-image-zoom > img { width:100%; height:auto; max-height:76svh; border:0; object-fit:contain; background:transparent; }
 .project-article .project-demo.phone-demo > .project-image-zoom { width:min(100%,440px); margin:0; }
@@ -805,8 +813,38 @@ html[data-site-version-fallback="enter"] #__next > :first-child { animation:site
 .portrait-wrapper img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }
 .portrait-wrapper .portrait-ascii { position:absolute; inset:0; }
 
+.back-link:has(+ .app-project) { margin-bottom: 10px; }
+.app-project .page-intro { margin-bottom: 0; }
 @media (max-width: 660px) {
-  .back-link:has(+ .app-project) { margin-bottom: 18px; }
+  .back-link:has(+ .app-project) { margin-bottom: 14px; }
   .app-project .page-intro > p { margin: 9px 0 12px; line-height: 1.45; }
   .app-project .project-links { column-gap: 13px; }
 }
+
+.focus-interactive { margin: 32px 0; padding: clamp(20px, 4vw, 36px); border: 1px solid var(--border); background: var(--paper); }
+.focus-interactive h2 { margin: 4px 0 10px; font-size: 25px; letter-spacing: -.03em; }
+.focus-interactive p { max-width: 640px; color: var(--muted); line-height: 1.55; }
+.focus-interactive .demo-eyebrow { font-size: 11px; letter-spacing: .1em; font-weight: 700; }
+.focus-demo-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; margin-top: 24px; }
+.focus-controls { display: flex; flex-direction: column; gap: 10px; }
+.focus-controls label { font-size: 12px; font-weight: 700; }
+.focus-controls form, .focus-browser-bar form { display: flex; gap: 6px; }
+.focus-interactive input, .focus-interactive select { min-width: 0; width: 100%; padding: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--border); font: inherit; }
+.focus-interactive button { cursor: pointer; border: 1px solid var(--border); background: var(--paper); color: var(--ink); padding: 9px 12px; font: inherit; }
+.focus-interactive button:disabled { opacity: .55; cursor: default; }
+.focus-sites { min-height: 34px; display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.focus-sites button { padding: 4px 8px; }
+.focus-interactive .focus-start { background: var(--ink); color: var(--paper); margin-top: 4px; }
+.focus-browser { border: 1px solid var(--border); min-height: 240px; }
+.focus-browser-bar { padding: 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+.focus-browser-bar > span { white-space: nowrap; color: var(--muted); font-size: 9px; }
+.focus-browser-bar form { flex: 1; }
+.focus-browser-content { padding: 36px 24px; text-align: center; }
+.focus-browser-content strong { font-size: 21px; }
+.focus-browser-content span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.chess-demo-frame { padding: clamp(12px, 2vw, 24px); background: #f3f1ed; border: 1px solid #dedbd5; }
+.chess-demo-frame figcaption { color: #625e58; font-size: 12px; margin-top: 10px; }
+@media (max-width: 700px) { .focus-demo-grid { grid-template-columns: 1fr; } }
+
+.chess-hover-video { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.chess-hover-video video { display: block; width: 100%; height: auto; }

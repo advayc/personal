@@ -12,6 +12,9 @@ export type PhoneScreen = {
 
 export type PhoneFlow = { title: string; screens: readonly PhoneScreen[] };
 
+const STEP_MS = 900;
+const PRELOAD_RADIUS = 1;
+
 export default function PhoneShowcase({
   flows, width, height, source, browserCapture = false, children,
 }: {
@@ -33,6 +36,12 @@ export default function PhoneShowcase({
   const screen = flow.screens[screenIndex];
   const next = flow.screens[screenIndex + 1];
 
+  const frames = flows.flatMap((item, group) =>
+    item.screens.map((frame, index) => ({ frame, group, index, key: `${group}-${frame.src}` })),
+  );
+  const currentFlat = frames.findIndex((item) => item.group === flowIndex && item.index === screenIndex);
+  const visible = frames.filter((_, flat) => Math.abs(flat - currentFlat) <= PRELOAD_RADIUS);
+
   useEffect(() => {
     if (!replay) return;
     const timeout = window.setTimeout(() => {
@@ -41,9 +50,18 @@ export default function PhoneShowcase({
         setFlowIndex(flowIndex + 1);
         setScreenIndex(0);
       } else setReplay(null);
-    }, 1750);
+    }, STEP_MS);
     return () => window.clearTimeout(timeout);
   }, [replay, flowIndex, flows.length, next, screenIndex]);
+
+  useEffect(() => {
+    for (const item of visible) {
+      if (item.frame === screen) continue;
+      const preload = new window.Image();
+      preload.decoding = "async";
+      preload.src = item.frame.src;
+    }
+  }, [screen, visible]);
 
   function selectScreen(flowNumber: number, screenNumber: number) {
     setReplay(null);
@@ -116,12 +134,17 @@ export default function PhoneShowcase({
               </div>
             ) : <span className={styles.island} aria-hidden="true" />}
             <div className={styles.screen} style={{ aspectRatio: `${width} / ${height}` }}>
-              {flows.flatMap((item, group) => item.screens.map((frame) => (
-                <Image key={`${group}-${frame.src}`} src={frame.src} alt={frame === screen ? frame.title : ""}
+              {visible.map(({ frame, key }) => (
+                <Image key={key} src={frame.src} alt={frame === screen ? frame.title : ""}
                   aria-hidden={frame !== screen} data-current={frame === screen}
-                  width={width} height={height} sizes="(max-width: 660px) 245px, 295px"
-                  priority={frame === flows[0].screens[0]} />
-              )))}
+                  width={width} height={height}
+                  sizes="(max-width: 660px) 72vw, 720px"
+                  quality={100}
+                  unoptimized
+                  priority={frame === flows[0].screens[0] || frame === screen}
+                  loading={frame === screen ? "eager" : "lazy"}
+                />
+              ))}
               {next && screen.tap && (
                 <button key={screen.src} ref={hotspot} type="button" className={styles.hotspot} aria-label={screen.tap.label}
                   onClick={(event) => {

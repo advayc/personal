@@ -49,6 +49,7 @@ export default function ProjectImage({
           height={height}
           sizes={sizes}
           priority={priority}
+          quality={100}
           unoptimized={direct}
         />
         <span className="zoom-hint" aria-hidden="true">
@@ -75,7 +76,7 @@ export default function ProjectImage({
             close <kbd>esc</kbd>
           </button>
           <div className="lightbox-image-wrap">
-            <Image src={src} alt={alt} fill sizes="96vw" unoptimized={direct} />
+            <Image src={src} alt={alt} fill sizes="96vw" quality={100} unoptimized />
           </div>
           <p>{alt}</p>
         </dialog>,

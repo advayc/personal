@@ -182,7 +182,7 @@ Experience rows retain existing 28px logos with year ranges at the right. The co
 
 ### Portrait
 
-The original portrait is 112px square, reducing to 88px on mobile. Its existing ASCII image overlays on hover or keyboard focus with a 180ms opacity transition. A small orange “old site” strip slides into its lower edge on hover or focus. The portrait and footer control open a three-version viewer with an accessible slider, the archived desktop, a supplied advay.ca snapshot, and the current home page.
+The original portrait is 112px square, reducing to 88px on mobile. On hover or keyboard focus the photograph resolves upward into the ASCII plate through a short field of square stipple in the accent color, about 620ms in and 240ms back. The orange strip stays a solid bar. Reduced motion keeps an instant crossfade, with no stipple. A small orange “old site” strip slides into its lower edge on hover or focus. The portrait and footer control open a three-version viewer with an accessible slider, the archived desktop, a supplied advay.ca snapshot, and the current home page.
 
 ### Command center and search field
 

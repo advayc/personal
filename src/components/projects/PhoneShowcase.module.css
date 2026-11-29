@@ -1,12 +1,12 @@
 
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(265px, .88fr);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, .92fr);
   grid-template-rows: auto auto 1fr;
   grid-template-areas: "intro phone" "flows phone" "controls phone";
   align-items: start;
-  gap: 20px clamp(28px, 6vw, 80px);
-  margin: 12px 0 clamp(44px, 7vw, 76px);
+  gap: 16px clamp(28px, 6vw, 80px);
+  margin: 0 0 clamp(44px, 7vw, 76px);
 }
 .intro { grid-area: intro; }
 .intro > header { margin-bottom: 0; }
@@ -36,7 +36,14 @@
 .stepCopy { min-height: 99px; }
 .stepCopy h2 { margin: 0; font-size: 20px; letter-spacing: -.025em; }
 .stepCopy p { margin: 5px 0 0; max-width: 44ch; color: var(--muted); line-height: 1.55; }
-.figure { grid-area: phone; justify-self: center; width: min(100%, 298px); margin: 0; text-align: center; }
+.figure {
+  grid-area: phone;
+  justify-self: center;
+  align-self: start;
+  width: min(100%, 360px);
+  margin: -36px 0 0;
+  text-align: center;
+}
 .progress { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
 .progress button { flex: 0 1 27px; min-width: 15px; height: 34px; padding: 0; }
 .progress button::after { content: ""; display: block; height: 3px; border-radius: 3px; background: var(--line); }
@@ -44,11 +51,12 @@
 .progress span { margin-left: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .device {
   position: relative;
-  padding: 6px;
-  border-radius: 36px;
+  padding: 7px;
+  border-radius: 42px;
   border: 1px solid #737378;
   background: #151516;
   box-shadow: 0 0 0 1px #121214, 0 12px 28px rgb(0 0 0 / .24);
+  transform: translateZ(0);
 }
 
 .device::before, .device::after {
@@ -64,7 +72,7 @@
 .glass {
   position: relative;
   overflow: hidden;
-  border-radius: 29px;
+  border-radius: 35px;
   container-type: inline-size;
   background: #111;
 }
@@ -133,8 +141,21 @@
 .home { display: grid; place-items: center; height: 14px; }
 .home span { width: 32%; height: 3px; border-radius: 4px; background: currentColor; }
 
-.screen { position: relative; overflow: hidden; }
-.screen img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 320ms ease; }
+.screen { position: relative; overflow: hidden; background: #000; }
+.screen img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 90ms linear;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: high-quality;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
 .screen img[data-current="false"] { pointer-events: none; }
 .screen img[data-current="true"] { opacity: 1; }
 .hotspot { position: absolute; border-radius: 12px; }
@@ -146,6 +167,6 @@
 @media (max-width: 660px) {
   .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "intro" "flows" "phone" "controls"; gap: 18px; }
   .flows button { padding: 0 7px; font-size: 13px; }
-  .figure { width: min(100%, 232px); }
+  .figure { width: min(100%, 280px); margin-top: -8px; }
   .stepCopy { min-height: 0; }
 }

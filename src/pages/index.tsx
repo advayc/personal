@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import PreviewLink from "@/components/PreviewLink";
+import PortraitDither from "@/components/PortraitDither";
 import SiteHistoryTrigger from "@/components/SiteHistoryTrigger";
 import { current, previous } from "@/lib/experience";
 import { HOME_TITLE, SITE_NAME, pageUrl } from "@/lib/site";
@@ -48,24 +49,7 @@ export default function Home() {
             aria-label="Explore versions of my website"
             aria-haspopup="dialog"
           >
-            <div className="portrait-wrapper">
-              <Image
-                src="/icons/me.png"
-                sizes="(max-width: 540px) 88px, 136px"
-                alt="Advay overlooking the mountains"
-                width={136}
-                height={181}
-                priority
-              />
-              <Image
-                src="/icons/me-asci.png"
-                sizes="(max-width: 540px) 88px, 136px"
-                alt=""
-                width={136}
-                height={169}
-                className="portrait-ascii"
-              />
-            </div>
+            <PortraitDither />
             <span className="portrait-home">site versions</span>
           </SiteHistoryTrigger>
         </div>

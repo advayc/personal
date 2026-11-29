@@ -6,6 +6,8 @@ import { FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
+const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
+const FocusBlockDemo = dynamic(() => import("@/components/projects/FocusBlockDemo"));
 const ProjectVideo = dynamic(() => import("@/components/ProjectVideo"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
 const GqAtlasShowcase = dynamic(() => import("@/components/projects/GqAtlasShowcase"));
@@ -16,6 +18,13 @@ const SevaRouting = dynamic(() => import("@/components/projects/SevaRouting"));
 const NumsShowcase = dynamic(() => import("@/components/projects/NumsShowcase"));
 
 export default function ProjectPage({ project }: { project: Project }) {
+  if (project.slug === "chess-tile-cnn") return (
+    <SiteLayout title={project.title} description={project.summary} wide>
+      <Link className="back-link" href="/projects"><FiArrowLeft aria-hidden="true" /> all projects</Link>
+      <ChessCaseStudy />
+    </SiteLayout>
+  );
+
   const appProject = project.slug === "seva-eats" || project.slug === "spy";
 
   const intro = (
@@ -53,16 +62,18 @@ export default function ProjectPage({ project }: { project: Project }) {
       <article className={`project-article${appProject ? " app-project" : ""}`}>
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
-        {project.slug === "gq-atlas" && <GqAtlasShowcase />}
+        {project.slug === "gq-atlas" && <><img src="/projects/earth-trend-banner.png" alt="Earth Trend Atlas: See how the climate has changed where you live" style={{width: "100%", height: "auto", display: "block"}} /><GqAtlasShowcase /></>}
+        {project.slug === "focus" && <FocusBlockDemo />}
+        {project.slug === "seva-eats" && <img src="/projects/seva-banner.png" alt="Seva Eats" style={{width: "100%", height: "auto", display: "block"}} />}
         {project.image && (
           <figure
-            className={`project-demo${project.slug === "67-detector" ? " photo-demo" : ""}${project.slug === "wrapped" ? " wrapped-demo-crop" : ""}${project.slug === "miway-leaderboard" ? " miway-demo" : ""}`}
+            className={`project-demo${project.slug === "67-detector" ? " photo-demo" : ""}${project.slug === "wrapped" ? " wrapped-demo-crop" : ""}${project.slug === "chess-tile-cnn" ? " chess-demo-frame" : ""}`}
           >
-            {project.slug === "sitemaker" ? (
+            {["chess-tile-cnn", "sitemaker", "focus", "gq-atlas", "spy", "seva-eats", "gfss-calendar", "wrapped", "miway-leaderboard", "nums", "gq-planets"].includes(project.slug) ? (
               <ProjectVideo
-                src="/projects/sitemaker-demo.mp4"
-                webmSrc="/projects/sitemaker-demo.webm"
-                poster="/projects/sitemaker-poster.webp"
+                src={`/projects/${project.slug}-demo.mp4`}
+                webmSrc={project.slug === "sitemaker" ? "/projects/sitemaker-demo.webm" : undefined}
+                poster={`/projects/${project.slug}-poster.${project.slug === "sitemaker" ? "webp" : "png"}`}
                 alt={project.imageAlt || project.title}
               />
             ) : (

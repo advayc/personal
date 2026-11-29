@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { FiArrowRight, FiFlag, FiMapPin, FiPause, FiPlay } from "react-icons/fi";
 import { driverPosition, maxCandidates, position, searches, type Goal, type Route, type SearchStep } from "./sevaRoutePlanner";
 import SevaDispatchBoard from "./SevaDispatchBoard";
@@ -17,17 +17,24 @@ function selectDemonstration(steps: SearchStep[]) {
 const colours = [styles.orange, styles.teal];
 const driveDuration = 8800;
 
-function RouteCar({ route, travelled }: { route: Route; travelled: number }) {
-  const car = driverPosition(route, travelled);
+function RouteCar({ route, carRef }: { route: Route; carRef: (node: SVGGElement | null) => void }) {
+  const car = driverPosition(route, 0);
   return (
-    <g className={styles.car} transform={`translate(${car.x} ${car.y}) rotate(${car.angle})`}>
+    <g ref={carRef} className={styles.car} transform={`translate(${car.x} ${car.y}) rotate(${car.angle})`} style={{ display: "none" }}>
       <rect x="-14" y="-8" width="28" height="16" rx="5" />
       <path d="M2 -5h4l3 3v4L6 5H2Z" />
     </g>
   );
 }
 
-function RouteMap({ step, previous, progress }: { step: SearchStep; previous?: SearchStep; progress: number | null }) {
+function RouteMap({
+  step, previous, carsRef, driving,
+}: {
+  step: SearchStep;
+  previous?: SearchStep;
+  carsRef: RefObject<(SVGGElement | null)[]>;
+  driving: boolean;
+}) {
   const title = useId();
   const description = useId();
   const rejected = step.status === "candidate";
@@ -70,7 +77,15 @@ function RouteMap({ step, previous, progress }: { step: SearchStep; previous?: S
                 </g>
               );
             })}
-            {progress !== null && <RouteCar route={route} travelled={progress * step.plan.longest} />}
+            {driving && (
+              <RouteCar
+                route={route}
+                carRef={(node) => {
+                  if (!carsRef.current) return;
+                  carsRef.current[index] = node;
+                }}
+              />
+            )}
           </g>
         ))}
       </svg>
@@ -99,11 +114,15 @@ function describeStep(step: SearchStep, goal: Goal, before: SearchStep) {
 
 export default function SevaRouting() {
   const heading = useId();
+  const carsRef = useRef<(SVGGElement | null)[]>([]);
+  const progressRef = useRef<number | null>(null);
   const [goal, setGoal] = useState<Goal>("total");
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [driveStart, setDriveStart] = useState<number | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [driving, setDriving] = useState(false);
+  const [driveDone, setDriveDone] = useState(false);
+  const [hasDriveProgress, setHasDriveProgress] = useState(false);
   const steps = demonstrations[goal];
   const step = steps[index];
   const last = steps.length - 1;
@@ -114,34 +133,59 @@ export default function SevaRouting() {
     const timeout = window.setTimeout(() => {
       if (atEnd) {
         setPlaying(false);
-        setProgress(0);
+        progressRef.current = 0;
+        setDriveDone(false);
+        setHasDriveProgress(true);
+        setDriving(true);
         setDriveStart(0);
       } else {
         setIndex(index + 1);
       }
-    }, index === 0 ? 1100 : atEnd ? 1750 : 3100);
+    }, index === 0 ? 900 : atEnd ? 1200 : 1800);
     return () => window.clearTimeout(timeout);
   }, [playing, atEnd, index]);
 
   useEffect(() => {
-    if (driveStart === null) return;
-    let frame: number;
+    if (driveStart === null || !driving) return;
+    let frame = 0;
     let start: number | undefined;
+    const routes = step.plan.routes;
+    const longest = step.plan.longest;
+
+    const paint = (fraction: number) => {
+      progressRef.current = fraction;
+      routes.forEach((route, routeIndex) => {
+        const node = carsRef.current[routeIndex];
+        if (!node) return;
+        const car = driverPosition(route, fraction * longest);
+        node.style.display = "";
+        node.setAttribute("transform", `translate(${car.x} ${car.y}) rotate(${car.angle})`);
+      });
+    };
+
+    paint(driveStart);
     const animate = (now: number) => {
       start ??= now;
       const fraction = Math.min(1, driveStart + (now - start) / driveDuration);
-      setProgress(fraction);
+      paint(fraction);
       if (fraction < 1) frame = requestAnimationFrame(animate);
-      else setDriveStart(null);
+      else {
+        setDriveStart(null);
+        setDriveDone(true);
+      }
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [driveStart]);
+  }, [driveStart, driving, step]);
 
   function seek(next: number) {
     setPlaying(false);
     setDriveStart(null);
-    setProgress(null);
+    setDriving(false);
+    setDriveDone(false);
+    setHasDriveProgress(false);
+    progressRef.current = null;
+    carsRef.current = [];
     setIndex(next);
   }
 
@@ -157,7 +201,7 @@ export default function SevaRouting() {
             <h3>Drop-off order</h3>
             <SevaDispatchBoard routes={step.plan.routes} />
           </div>
-          <RouteMap step={step} previous={steps[index - 1]} progress={progress} />
+          <RouteMap step={step} previous={steps[index - 1]} carsRef={carsRef} driving={driving} />
           <div className={styles.timeline}>
             <div className={styles.playback}>
               <button type="button" onClick={() => {
@@ -207,13 +251,20 @@ export default function SevaRouting() {
           {atEnd && (
             <button type="button" className={styles.drive} onClick={() => {
               setPlaying(false);
-              if (driveStart !== null) return setDriveStart(null);
-              const start = progress === 1 ? 0 : progress ?? 0;
-              setProgress(start);
+              if (driveStart !== null) {
+                setDriveStart(null);
+                setHasDriveProgress(true);
+                return;
+              }
+              const start = driveDone ? 0 : progressRef.current ?? 0;
+              setDriveDone(false);
+              setHasDriveProgress(true);
+              setDriving(true);
+              progressRef.current = start;
               setDriveStart(start);
             }}>
               {driveStart !== null ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
-              {driveStart !== null ? "Pause drivers" : progress === 1 ? "Replay drivers" : progress === null ? "Play both routes" : "Resume drivers"}
+              {driveStart !== null ? "Pause drivers" : driveDone ? "Replay drivers" : hasDriveProgress ? "Resume drivers" : "Play both routes"}
             </button>
           )}
         </div>
