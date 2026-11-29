@@ -24,6 +24,41 @@ export type Project = {
 
 export const projects: Project[] = [
   {
+    slug: "chess-tile-cnn",
+    year: "2026",
+    title: "Chess Tile CNN",
+    summary: "A convolutional neural network that reads chessboard screenshots.",
+    description: [
+      "I built Chess Tile CNN to turn a chess screenshot into a position you can analyze with Stockfish. Fenshot locates the board. The browser worker crops it into 64 grayscale tiles and feeds them to the network in one batch.",
+      "I trained the network from scratch on rendered chess pieces and varied the backgrounds, crop offsets, and lighting. The first convolution finds local patterns in a 32 × 32 tile. More convolutions combine those patterns, and two pooling steps shrink the grid to 4 × 4. A small dense layer turns the features into 13 scores, one for empty and one for each piece and color.",
+      "On my Apple M3, the model read 145 of 155 boards exactly, compared with 123 for Fenshot's classifier. The median paired warm scan was 2.84× faster with the same board finder. It flagged all 10 of its incorrect reads. XKCD pieces still caused most of the errors.",
+    ],
+    image: "/projects/chess-tile-cnn/scan.gif",
+    imageWidth: 800,
+    imageHeight: 476,
+    animated: true,
+    thumbnail: "/projects/chess-tile-cnn/scan.png",
+    thumbnailWidth: 800,
+    thumbnailHeight: 476,
+    imageAlt: "Chess Tile CNN labels every piece on a Minimal Warmth board",
+    imageCaption: "Measured replay of a complete board read.",
+    gallery: [{
+      src: "/projects/chess-tile-cnn/network.png",
+      alt: "A white knight tile passes through three stacks of feature maps into 13 class probabilities",
+      caption: "Intermediate activations from the released model.",
+      width: 1280,
+      height: 482,
+    }],
+    stack: "PyTorch · ONNX · WebAssembly · TypeScript",
+    github: "https://github.com/advayc/chess-classifier",
+    links: [
+      { label: "paper (PDF)", href: "/projects/chess-tile-cnn/report.pdf" },
+      { label: "LaTeX source", href: "https://github.com/advayc/chess-classifier/blob/f9dc66cdbb8f41f70bf352383350d4119017a5bb/docs/vision/report.tex" },
+      { label: "npm package", href: "https://www.npmjs.com/package/@advayc/chess-tile-cnn" },
+      { label: "timed comparison", href: "https://github.com/advayc/chess-classifier/releases/download/chess-tile-cnn-v0.2.0/chess-tile-cnn-social.mp4" },
+    ],
+  },
+  {
     slug: "wrapped",
     year: "2026",
     title: "wrapped",
