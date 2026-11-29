@@ -77,10 +77,10 @@ export const fileConfigs = [
       projects: [
         {
           title: "Focus",
-          description: "A macOS study timer with Spotify beside the countdown.",
+          description: "A macOS study timer that blocks listed sites and apps, with Spotify beside the countdown.",
           repoUrl: "https://github.com/advayc/focus",
           imageSrc: "/projects/focus.png",
-          technologies: "swift, swiftui"
+          technologies: "swift, swiftui, rust"
         },
         {
           title: "Sitemaker",

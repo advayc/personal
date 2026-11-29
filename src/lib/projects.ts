@@ -43,9 +43,9 @@ export const projects: Project[] = [
     slug: "focus",
     year: "2026",
     title: "Focus",
-    summary: "a study timer with Spotify beside the countdown.",
+    summary: "a study timer that blocks sites and apps, with Spotify beside the countdown.",
     description: [
-      "Focus is a macOS companion for SelfControl. Focus Mode puts a large countdown ring on screen and the current Spotify track underneath, with play, pause, skip, seek, lyrics, and the queue. Statistics keeps the week and month on this Mac, and a date range can go to Apple Calendar.",
+      "Focus blocks the websites and apps you list for a timed session, then keeps the history on this Mac. Focus Mode puts a large countdown ring on screen and the current Spotify track underneath, with play, pause, skip, seek, lyrics, and the queue. Statistics keeps the week and month on this Mac, and a date range can go to Apple Calendar.",
     ],
     thumbnail: "/projects/focus.png",
     thumbnailWidth: 1832,
@@ -56,7 +56,7 @@ export const projects: Project[] = [
     animated: true,
     imageCaption: "the real app in demo mode, with example sessions",
     imageAlt: "Focus Mode countdown with the example Study playlist, then a week of example sessions",
-    stack: "Swift · SwiftUI · Raycast",
+    stack: "Swift · SwiftUI · Rust · Raycast",
     github: "https://github.com/advayc/focus",
   },
   {
