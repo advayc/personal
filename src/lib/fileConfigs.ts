@@ -76,6 +76,13 @@ export const fileConfigs = [
       infoText: "take a look into some of my projects!",
       projects: [
         {
+          title: "Focus",
+          description: "A macOS study timer with Spotify beside the countdown.",
+          repoUrl: "https://github.com/advayc/focus",
+          imageSrc: "/projects/focus.png",
+          technologies: "swift, swiftui"
+        },
+        {
           title: "Sitemaker",
           description: "Turns a resume into a clean personal site with sections, theme presets, and deploy-ready pages.",
           projectLink: "https://sitemaker.advay.ca/",
