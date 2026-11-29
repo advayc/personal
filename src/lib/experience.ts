@@ -2,7 +2,7 @@ export const current = [
   {
     year: "2026–now",
     title: "ai prototyping at magic hour",
-    detail: "ai voice, video + image generation · san francisco, ca",
+    detail: "ai voice, video + image generation · internship",
     href: "https://magichour.ai/",
     imageSrc: "/experiences/fast/magichour.webp",
   },
