@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Focus is a macOS menu bar app for timed work sessions, Pomodoro breaks, and blocking distractions.">
+  <title>Focus for Mac</title>
+  <link rel="icon" href="/focus-assets/icon.png">
+  <style>
+    :root { color-scheme: light; --paper: #f7f6f2; --ink: #1e242c; --muted: #555e6a; --blue: #173f7a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    ::selection { color: #15315c; background: #cddff8; }
+    a { color: var(--blue); text-underline-offset: .23em; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible { outline: 2px solid var(--blue); outline-offset: 5px; }
+    .shell { width: min(100% - 48px, 960px); margin-inline: auto; }
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 24px; }
+    header a, footer a { font-size: .9rem; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
+    .brand img { width: 27px; height: 27px; object-fit: contain; }
+    .intro { max-width: 640px; padding-block: clamp(44px, 7vw, 90px) 38px; }
+    h1, h2 { margin: 0; letter-spacing: -.035em; line-height: 1.08; text-wrap: balance; }
+    h1 { font-family: Georgia, serif; font-size: clamp(3rem, 7.8vw, 5.5rem); font-weight: 400; }
+    h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
+    .intro p { max-width: 50ch; margin: 16px 0 24px; font-size: clamp(1rem, 2.1vw, 1.2rem); color: var(--muted); }
+    .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .download { display: inline-block; padding: .66rem 1rem; border-radius: 7px; background: var(--blue); color: white; font-weight: 600; text-decoration: none; }
+    .download:hover { background: #102f60; }
+    small { color: var(--muted); }
+    figure { margin: 0; }
+    video a { color: white; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #24375e url(wallpaper.webp) center/cover; border-radius: 12px; }
+    figcaption { color: var(--muted); font-size: .875rem; margin-top: 8px; }
+    .install { display: grid; grid-template-columns: minmax(165px, 1fr) 2fr; gap: 24px; padding-block: 56px 36px; }
+    ol { margin: 0; padding-left: 1.25em; }
+    li + li { margin-top: .45em; }
+    .install p { color: var(--muted); margin: 14px 0 0; font-size: .9rem; max-width: 59ch; }
+    pre { margin: 14px 0 0; padding: 10px 12px; overflow-x: auto; background: #eceae4; border-radius: 8px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+    footer { color: var(--muted); font-size: .875rem; }
+    @media (max-width: 600px) {
+      .shell { width: calc(100% - 36px); }
+      .install { grid-template-columns: 1fr; gap: 14px; padding-top: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <span class="brand"><img src="/focus-assets/icon.png" alt="">Focus</span>
+    <a href="https://github.com/advayc/focus">GitHub</a>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="intro-heading">
+      <h1 id="intro-heading">Focus for Mac</h1>
+      <p>Block distracting websites and apps while you work. Set a timer or run Pomodoro rounds, control Spotify, and see where your focus time went.</p>
+      <div class="actions">
+        <a class="download" href="https://github.com/advayc/focus/releases/latest/download/Focus.dmg">Download for Mac</a>
+        <small>macOS 13 or later</small>
+      </div>
+    </section>
+    <figure>
+      <video controls muted loop playsinline preload="none" poster="/focus-assets/poster.jpg" aria-label="Focus app walkthrough">
+        <source src="/projects/focus-demo.mp4" type="video/mp4">
+        Your browser does not support embedded video.
+      </video>
+      <figcaption>See a website block in action, followed by a walkthrough of the timer, Pomodoro, and statistics.</figcaption>
+    </figure>
+    <section class="install" id="install" aria-labelledby="install-heading">
+      <h2 id="install-heading">Install Focus</h2>
+      <div>
+        <ol>
+          <li>Open <strong>Focus.dmg</strong> and drag Focus to Applications.</li>
+          <li>Open Focus from Applications. It appears in your menu bar.</li>
+        </ol>
+        <p>If macOS blocks the disk image, install from Terminal instead. macOS 13 or later.</p>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/advayc/focus/main/scripts/install.sh | bash</code></pre>
+      </div>
+    </section>
+  </main>
+  <footer class="shell"><span>Focus is open source.</span><a href="https://github.com/advayc/focus/releases">Releases</a></footer>
+  <script>
+    const demo = document.querySelector("video");
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function updatePlayback() {
+      if (motion.matches) demo.pause();
+      else demo.play().catch(() => {});
+    }
+    motion.addEventListener("change", updatePlayback);
+    updatePlayback();
+  </script>
+</body>
+</html>

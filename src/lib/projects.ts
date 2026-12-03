@@ -75,9 +75,11 @@ export const projects: Project[] = [
     imageWidth: 1400,
     imageHeight: 787,
     animated: true,
-    imageCaption: "the real app in demo mode, with example sessions",
-    imageAlt: "Focus Mode countdown with the example Study playlist, then a week of example sessions",
+    imageCaption: "website blocking in Chrome, followed by a walkthrough of Focus",
+    imageAlt: "Focus blocks Instagram in Chrome, then shows the countdown, Pomodoro, and example statistics",
     stack: "Swift · SwiftUI · Rust · Raycast",
+    url: "/focus.html",
+    urlLabel: "Focus website",
     github: "https://github.com/advayc/focus",
   },
   {
