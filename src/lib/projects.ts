@@ -75,7 +75,7 @@ export const projects: Project[] = [
     imageWidth: 1400,
     imageHeight: 787,
     animated: true,
-    imageCaption: "a quick walkthrough of a focus session, Spotify, and Pomodoro",
+    imageCaption: "a focus session from start to finish, with Spotify and Pomodoro",
     imageAlt: "Focus starts and finishes a session, shows Lavender Buds in Spotify, blocks Instagram in Chrome, and opens Pomodoro",
     stack: "Swift · SwiftUI · Rust · Raycast",
     url: "/focus.html",
