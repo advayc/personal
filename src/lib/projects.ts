@@ -82,6 +82,8 @@ export const projects: Project[] = [
     imageCaption: "simulated website blocking followed by Focus in demo mode",
     imageAlt: "Website blocklist walkthrough, Focus Mode countdown with Spotify, and example session history",
     stack: "Swift · SwiftUI · Rust · Raycast",
+    url: "/focus.html",
+    urlLabel: "Focus website",
     github: "https://github.com/advayc/focus",
   },
   {
