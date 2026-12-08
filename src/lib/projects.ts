@@ -266,7 +266,7 @@ export const projects: Project[] = [
     thumbnail: "/projects/spy-icon.png",
     thumbnailWidth: 1024,
     thumbnailHeight: 1024,
-    image: "/projects/spy-demo-hq.gif",
+    image: "/projects/spy-poster.png",
     imageWidth: 1400,
     imageHeight: 787,
     animated: true,
