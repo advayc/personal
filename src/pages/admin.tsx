@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState, type CSSProperties } from "react";
-import { FiArrowRight, FiChevronDown, FiCpu, FiHelpCircle, FiMonitor, FiUser, FiX } from "react-icons/fi";
+import { FiArrowRight, FiChevronDown, FiCpu, FiEye, FiEyeOff, FiHelpCircle, FiMonitor, FiUser, FiX } from "react-icons/fi";
 import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/adminAuth";
 import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, type Visit } from "@/lib/visits/shared";
 import type { IpLookupResult } from "@/lib/visits/ipLookup";
@@ -265,27 +265,61 @@ function Breakdown({ title, kind, rows }: { title: string; kind: BreakdownKey; r
   );
 }
 
+const PASSWORD_KEY = "visits-admin-password";
+
 function SignIn({ error }: { error: boolean }) {
+  const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(PASSWORD_KEY);
+    if (saved) setPassword(saved);
+  }, []);
+
+  function remember(value: string) {
+    setPassword(value);
+    if (value) localStorage.setItem(PASSWORD_KEY, value);
+    else localStorage.removeItem(PASSWORD_KEY);
+  }
+
   return (
     <section className={styles.intro}>
       <h1>visits.</h1>
       <p>sign in to see recorded page views.</p>
-      <form className={styles.signIn} action={ADMIN_ACTIONS} method="post">
+      <form
+        className={styles.signIn}
+        action={ADMIN_ACTIONS}
+        method="post"
+        onSubmit={() => { if (password) localStorage.setItem(PASSWORD_KEY, password); }}
+      >
         <input type="hidden" name="action" value="login" />
         <label htmlFor="password" className={styles.label}>password</label>
         <div className={styles.field}>
           <input
             id="password"
             name="password"
-            type="password"
+            type={visible ? "text" : "password"}
             autoComplete="current-password"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             required
             maxLength={128}
             autoFocus
+            value={password}
+            onChange={(event) => remember(event.target.value)}
             aria-invalid={error || undefined}
             aria-describedby={error ? "password-error" : undefined}
           />
-          <button aria-label="Sign in"><FiArrowRight aria-hidden="true" /></button>
+          <button
+            type="button"
+            aria-label={visible ? "Hide password" : "Show password"}
+            aria-pressed={visible}
+            onClick={() => setVisible((open) => !open)}
+          >
+            {visible ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+          </button>
+          <button type="submit" aria-label="Sign in"><FiArrowRight aria-hidden="true" /></button>
         </div>
         {error && <p id="password-error" className={styles.error} role="alert">that password didn’t match.</p>}
       </form>

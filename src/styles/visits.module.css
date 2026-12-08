@@ -12,12 +12,14 @@
 
 /* Sign in */
 .signIn { margin-top: 42px; max-width: 360px; }
-.field { display: flex; align-items: center; gap: 12px; margin-top: 8px; border-bottom: 1px solid var(--line); transition: border-color 150ms ease; }
+.field { display: flex; align-items: center; gap: 2px; margin-top: 8px; border-bottom: 1px solid var(--line); transition: border-color 150ms ease; }
 .field:focus-within { border-bottom-color: var(--accent); }
-.field input { flex: 1; min-width: 0; padding: 10px 0 12px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; caret-color: var(--accent); }
+.field input { flex: 1; min-width: 0; margin-right: 6px; padding: 10px 0 12px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; caret-color: var(--accent); }
 .field input:focus-visible { outline: none; }
-.field button { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -6px; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color 150ms ease; }
-.field button:hover { color: var(--accent); }
+.field button { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color 150ms ease; }
+.field button:last-child { margin-right: -6px; }
+.field button:hover,
+.field button[aria-pressed="true"] { color: var(--accent); }
 .field button svg { width: 15px; height: 15px; }
 .error { margin: 12px 0 0; color: var(--accent); font-size: 13px; }
 

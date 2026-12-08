@@ -7,7 +7,6 @@ import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
 const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
-const FocusBlockDemo = dynamic(() => import("@/components/projects/FocusBlockDemo"));
 const ProjectVideo = dynamic(() => import("@/components/ProjectVideo"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
 const GqAtlasShowcase = dynamic(() => import("@/components/projects/GqAtlasShowcase"));
@@ -56,7 +55,6 @@ export default function ProjectPage({ project }: { project: Project }) {
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
         {project.slug === "gq-atlas" && <><img src="/projects/gq-atlas-cover.png" alt="Earth Trend Atlas: See how the climate has changed where you live" style={{width: "100%", height: "auto", display: "block"}} /><GqAtlasShowcase /></>}
-        {project.slug === "focus" && <FocusBlockDemo />}
         {project.slug === "seva-eats" && <img src="/projects/seva-banner.png" alt="Seva Eats" style={{width: "100%", height: "auto", display: "block"}} />}
         {project.image && (
           <figure

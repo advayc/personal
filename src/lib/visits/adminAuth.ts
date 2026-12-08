@@ -30,7 +30,7 @@ function cookieName() {
 export function sessionCookie(secret: string | null) {
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const value = secret ? `${expires}.${sign(`session:${expires}`, secret)}` : "";
-  return `${cookieName()}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${secret ? SESSION_SECONDS : 0}${secureCookie() ? "; Secure" : ""}`;
+  return `${cookieName()}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${secret ? SESSION_SECONDS : 0}${secureCookie() ? "; Secure" : ""}`;
 }
 
 export function hasAdminSession(cookies: Partial<Record<string, string>>, secret: string) {
