@@ -5,13 +5,12 @@ import { adminSecret, hasAdminSession, sameOrigin, visitRateBucket } from "@/lib
 import { connectionIp } from "@/lib/visits/connectionIp";
 import { captureLocation } from "@/lib/visits/captureLocation";
 import { createInteractionReceipt, interactionReceiptTime } from "@/lib/visits/interactionReceipt";
-import { campaignTag, clickMarker, publicReferrerPath, referringDomain, requestHostname } from "@/lib/visits/shared";
+import { campaignTag, clickMarker, publicReferrerPath, referringDomain, requestHostname, visitUuid } from "@/lib/visits/shared";
 import { hasVisitStore, recordInteraction, recordVisit } from "@/lib/visits/store";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
-import { browserTraffic } from "@/lib/visits/traffic";
+import { browserTraffic, trafficGroup } from "@/lib/visits/traffic";
 
 export const config = { api: { bodyParser: { sizeLimit: "2kb" } } };
-const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -33,7 +32,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // The document request already represents this kind of automation.
   if (reportedAutomation(agent)) return res.status(204).end();
   const canonicalPath = path.replace(/\/$/, "") || "/";
-  const submittedId = typeof eventId === "string" && UUID_V4.test(eventId) ? eventId.toLowerCase() : null;
+  const submittedId = visitUuid(eventId);
   if (interactionReceipt !== undefined) {
     const at = submittedId && interactionReceiptTime(interactionReceipt, submittedId, canonicalPath, secret);
     if (!submittedId || !at) return res.status(400).end();
@@ -48,9 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const traffic = browserTraffic(signals);
 
   const vercel = process.env.VERCEL === "1";
-  const forwarded = req.headers["x-vercel-forwarded-for"];
-  const forwardedFor = typeof forwarded === "string" ? forwarded : forwarded?.[0];
-  const ip = connectionIp(forwardedFor, req.socket.remoteAddress, vercel);
+  const ip = connectionIp(req.headers["x-vercel-forwarded-for"], req.socket.remoteAddress, vercel);
   const requestedHost = requestHostname(req.headers.host);
   const host = referringDomain(referrer, requestedHost ?? "");
   const onSite = internal === true && !host;
@@ -59,6 +56,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const at = await recordVisit({
       id,
+      sessionId: trafficGroup(traffic) === "browser" ? visitUuid(req.body.sessionId) : null,
       at: now,
       path: canonicalPath,
       requestedHost,

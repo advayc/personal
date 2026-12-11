@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Local Redis snapshots may contain private visit records
 /dump.rdb
+
+# local copy of the monthly network directory
+/.visit-data/

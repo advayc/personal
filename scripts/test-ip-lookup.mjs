@@ -10,6 +10,11 @@ const paths = {
   maxmind: 0,
 };
 let upstreamStatus = 200;
+let entities = [
+  { roles: ["technical"], vcardArray: ["vcard", [["kind", {}, "text", "individual"], ["fn", {}, "text", "Example Contact"]]] },
+  { roles: ["registrant"], vcardArray: ["vcard", [["org", {}, "text", "Example Network"]]] },
+];
+let startAddress = "142.112.0.0";
 let candidates = [
   { country: "US", city: "Unrelated", resources: ["8.8.0.0/16"], latitude: 37.75, longitude: -97.82, covered_percentage: 100 },
   { country: "CA", city: "Broad", resources: ["142.112.0.0/12"], latitude: 45, longitude: -79, covered_percentage: 100 },
@@ -44,7 +49,7 @@ globalThis.fetch = async (input, options) => {
   }
   if (url.hostname === "data.iana.org") return Response.json({ services: [[["142.0.0.0/8"], ["https://rdap.arin.net/registry/"]]] });
   if (url.hostname === "rdap.arin.net") return Response.json({
-    objectClassName: "ip network", name: "TEST-EXAMPLE", country: "US", startAddress: "142.112.0.0", endAddress: "142.127.255.255",
+    objectClassName: "ip network", name: "TEST-EXAMPLE", country: "US", startAddress, endAddress: "142.127.255.255", entities,
   });
   if (url.pathname.includes("maxmind-geo-lite")) {
     paths.ripe++;
@@ -71,6 +76,7 @@ try {
   assert.equal(result.location.region, null);
   assert.equal(result.torExit, true);
   assert.equal(result.registration.country, "US");
+  assert.equal(result.registration.organization, "Example Network");
 
   candidates.push({ ...candidates[2], city: "Conflicting" });
   const uncertain = await lookupIp(publicIp);
@@ -100,6 +106,12 @@ try {
   assert.equal(fallback.location.coordinates, null);
   assert.deepEqual(fallback.unavailable, ["maxmind"]);
   assert.equal(paths.tor, 1);
+  entities.push({ roles: ["registrant"], vcardArray: ["vcard", [["kind", {}, "text", "org"], ["fn", {}, "text", "Another Network"]]] });
+  assert.equal((await lookupIp(publicIp)).registration.organization, null);
+  entities = [entities[0]];
+  assert.equal((await lookupIp(publicIp)).registration.organization, null);
+  startAddress = "142.113.0.0";
+  assert.equal((await lookupIp(publicIp)).registration, null);
 } finally {
   globalThis.fetch = originalFetch;
   Resolver.prototype.reverse = originalReverse;

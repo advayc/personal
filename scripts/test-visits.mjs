@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
-import { browserTraffic, dashboardTraffic, isAutomationTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
+import { browserTraffic, dashboardTraffic, isAutomationTraffic, matchesTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
+import { tabSessionId } from "../src/lib/visits/tabSession.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
 import { captureLocation } from "../src/lib/visits/captureLocation.ts";
 import { lookupAddress, lookupIp } from "../src/lib/visits/ipLookup.ts";
@@ -34,8 +35,11 @@ assert.equal(publicReferrerPath("github.com", "/owner/repo?token=secret"), null)
 assert.equal(publicReferrerPath("unknown.example", "/private"), null);
 assert.equal(campaignTag("GitHub"), "GitHub");
 assert.equal(campaignTag("https://example.org/private"), null);
-assert.equal(connectionIp("203.0.113.8, 198.51.100.1", null, true), "203.0.113.8");
-assert.equal(connectionIp("garbage, 198.51.100.1", null, true), "198.51.100.1");
+assert.equal(connectionIp("203.0.113.8, 198.51.100.1", null, true), null);
+assert.equal(connectionIp("garbage, 198.51.100.1", null, true), null);
+assert.equal(connectionIp(["203.0.113.8", "198.51.100.1"], null, true), null);
+assert.equal(connectionIp(" 2001:db8::1 ", null, true), "2001:db8::1");
+assert.equal(connectionIp(null, "203.0.113.8", true), null);
 assert.equal(connectionIp("not-an-ip", "203.0.113.8", false), "203.0.113.8");
 assert.equal(connectionIp('{"ip":"1.1.1.1"}', null, true), null);
 const geoHeaders = {
@@ -66,7 +70,7 @@ assert.equal(reportedAutomation("Twitterbot/1.0"), true);
 assert.equal(reportedAutomation("curl/8.0.1"), true);
 assert.equal(reportedAutomation(chrome), false);
 assert.equal(reportedAutomation(""), false);
-assert.equal(dashboardTraffic({ agent: chrome }, reportedAutomation), "browser");
+assert.equal(dashboardTraffic({ agent: chrome }, reportedAutomation), "legacy_browser");
 assert.equal(dashboardTraffic({ agent: googlebot }, reportedAutomation), "bot");
 assert.equal(dashboardTraffic({ agent: "" }, reportedAutomation), "legacy");
 assert.equal(dashboardTraffic({ traffic: "google", agent: googlebot }, reportedAutomation), "google");
@@ -74,10 +78,25 @@ assert.equal(trafficGroup("interaction"), "browser");
 assert.equal(trafficGroup("google"), "automation");
 assert.equal(trafficGroup("legacy"), "unknown");
 
-assert.equal(browserTraffic({ interacted: true }), "interaction");
+assert.equal(browserTraffic({ interacted: true, webdriver: false }), "interaction");
+assert.equal(browserTraffic({ interacted: false, webdriver: false }), "browser");
 assert.equal(browserTraffic({ interacted: true, webdriver: true }), "webdriver");
-assert.equal(browserTraffic({ interacted: "true", webdriver: "true" }), "browser");
-assert.equal(browserTraffic(undefined), "browser");
+for (const incomplete of [undefined, {}, { interacted: true }, { interacted: "true", webdriver: "true" }]) {
+  assert.equal(browserTraffic(incomplete), "unconfirmed");
+}
+const preview = "Mozilla/5.0 (compatible; Slackbot-LinkExpanding 1.0; +https://api.slack.com/robots)";
+assert.equal(reportedAutomation(preview), true);
+assert.equal(dashboardTraffic({ traffic: "browser", agent: preview }, reportedAutomation), "preview");
+assert.equal(matchesTraffic("preview", "automation"), true);
+assert.equal(matchesTraffic("bot", "preview"), false);
+assert.equal(matchesTraffic("google", "bing"), false);
+assert.equal(matchesTraffic("browser", "interaction"), false);
+assert.equal(matchesTraffic("interaction"), true);
+for (const kind of ["legacy", "legacy_browser", "unconfirmed", "bot", "preview", "webdriver"]) {
+  assert.equal(matchesTraffic(kind), false);
+  assert.equal(matchesTraffic(kind, "all"), true);
+}
+assert.equal(trafficGroup("unconfirmed"), "unknown");
 assert.equal(trafficOf({}), "legacy");
 assert.equal(trafficOf({ traffic: "human" }), "legacy");
 assert.equal(isAutomationTraffic("interaction"), false);
@@ -94,11 +113,36 @@ for (const headers of [
   { "x-nextjs-data": "1" },
   { "next-router-prefetch": "1" },
   { "sec-fetch-dest": "empty" },
+  { "x-moz": "prefetch" },
   { accept: "application/json" },
 ]) {
   assert.equal(isDocumentRequest("GET", new Headers(headers)), false);
 }
 assert.equal(isDocumentRequest("HEAD", new Headers()), false);
+
+const originalNow = Date.now;
+const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+const storage = new Map();
+let now = originalNow();
+try {
+  Date.now = () => now;
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: (key) => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  } });
+  const first = tabSessionId();
+  assert.match(first, /^[a-f0-9-]{36}$/);
+  now += 29 * 60_000;
+  assert.equal(tabSessionId(), first);
+  now += 30 * 60_000;
+  assert.notEqual(tabSessionId(), first);
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get() { throw new Error("disabled"); } });
+  assert.equal(tabSessionId(), undefined);
+} finally {
+  Date.now = originalNow;
+  if (storageDescriptor) Object.defineProperty(globalThis, "sessionStorage", storageDescriptor);
+  else delete globalThis.sessionStorage;
+}
 
 const fetchBefore = globalThis.fetch;
 let feedCalls = 0;

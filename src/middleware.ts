@@ -5,12 +5,14 @@ import { adminSecret, hasAdminSession, visitRateBucket } from "@/lib/visits/admi
 import { connectionIp } from "@/lib/visits/connectionIp";
 import { captureLocation } from "@/lib/visits/captureLocation";
 import { isDocumentRequest, reportedAutomation, verifiedCrawlerTraffic } from "@/lib/visits/requestTraffic";
-import { landingReferrerEvidence, requestHostname } from "@/lib/visits/shared";
+import { isLinkPreview } from "@/lib/visits/traffic";
+import { landingCampaignEvidence, landingReferrerEvidence, requestHostname } from "@/lib/visits/shared";
 import { hasVisitStore, recordVisit } from "@/lib/visits/store";
 
-async function recordAutomatedRequest(path: string, headers: Headers, agent: string, ip: string | null, secret: string) {
+async function recordAutomatedRequest(path: string, request: NextRequest, agent: string, ip: string | null, secret: string) {
   const at = Date.now();
-  const traffic = await verifiedCrawlerTraffic(agent, ip);
+  const { headers } = request;
+  const traffic = isLinkPreview(agent) ? "preview" : await verifiedCrawlerTraffic(agent, ip);
   const requestedHost = requestHostname(headers.get("host"));
   const referrer = landingReferrerEvidence(headers.get("referer") ?? "", requestedHost ?? "");
   await recordVisit({
@@ -21,6 +23,7 @@ async function recordAutomatedRequest(path: string, headers: Headers, agent: str
     ip,
     ipSource: ip ? "Vercel" : null,
     ...captureLocation((name) => headers.get(name), Boolean(ip)),
+    ...landingCampaignEvidence(request.nextUrl.searchParams),
     referrer: referrer.referrer ?? null,
     referrerPath: referrer.referrerPath,
     referrerVia: referrer.referrer ? "request" : undefined,
@@ -46,11 +49,8 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
   };
   if (!secret || !hasVisitStore() || !isPublishedPage(path) || hasAdminSession(cookies, secret)) return response;
 
-  const forwarded = headers.get("x-vercel-forwarded-for");
-  const ip = forwarded && !forwarded.includes(",")
-    ? connectionIp(forwarded, null, process.env.VERCEL === "1")
-    : null;
-  event.waitUntil(recordAutomatedRequest(path, headers, agent, ip, secret).catch(() => {
+  const ip = connectionIp(headers.get("x-vercel-forwarded-for"), null, process.env.VERCEL === "1");
+  event.waitUntil(recordAutomatedRequest(path, request, agent, ip, secret).catch(() => {
     console.error("Could not record automated portfolio request");
   }));
   return response;
