@@ -1,13 +1,16 @@
 import { createClient } from "@redis/client";
-import { isAutomationTraffic } from "./traffic";
+import { trafficGroup, trafficOf } from "./traffic";
 import type { Visit } from "./shared";
 
 const NAMESPACE = "portfolio:visits:v1";
 const VISITS_KEY = `${NAMESPACE}:events`;
-const AUTOMATION_KEY = `${NAMESPACE}:automation`;
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_VISITS = 2_000;
-const MAX_AUTOMATION = 500;
+// each stream has its own space and rate limit, so incomplete posts cannot crowd out readers.
+const STREAMS = {
+  browser: { key: VISITS_KEY, rate: "rate", capacity: 2_000, limit: 90 },
+  automation: { key: `${NAMESPACE}:automation`, rate: "automation-rate", capacity: 500, limit: 20 },
+  unknown: { key: `${NAMESPACE}:unknown`, rate: "unknown-rate", capacity: 250, limit: 20 },
+} as const;
 
 function redisUrl() {
   return process.env.VISITS_REDIS_URL ||
@@ -81,12 +84,11 @@ return 0
 
 export async function recordVisit(visit: Visit, bucket: string) {
   const db = await redis();
-  const automation = isAutomationTraffic(visit.traffic);
-  const rateKey = automation ? `${NAMESPACE}:automation-rate:${bucket}` : `${NAMESPACE}:rate:${bucket}`;
+  const stream = STREAMS[trafficGroup(trafficOf(visit))];
   const at = await db.sendCommand<number>([
     "EVAL", (/\.upstash\.io(:|\/|$)/.test(redisUrl() ?? "") ? KEY_LOCKING : "") + RECORD_VISIT.trimStart(), "3",
-    automation ? AUTOMATION_KEY : VISITS_KEY, rateKey, `${NAMESPACE}:seen:${visit.id}`,
-    JSON.stringify(visit), String(visit.at - WINDOW_MS), String(automation ? MAX_AUTOMATION : MAX_VISITS), String(WINDOW_MS / 1000), String(visit.at), String(automation ? 20 : 90),
+    stream.key, `${NAMESPACE}:${stream.rate}:${bucket}`, `${NAMESPACE}:seen:${visit.id}`,
+    JSON.stringify(visit), String(visit.at - WINDOW_MS), String(stream.capacity), String(WINDOW_MS / 1000), String(visit.at), String(stream.limit),
   ], { abortSignal: AbortSignal.timeout(2_000) });
   // Earlier deduplication keys contain 1 and cannot supply a timestamp for a receipt.
   return at > 1 ? at : null;
@@ -105,7 +107,7 @@ export async function recordInteraction(id: string, path: string, at: number) {
 export async function readVisits() {
   const db = await redis();
   const cutoff = String(Date.now() - WINDOW_MS);
-  const results = await Promise.all([VISITS_KEY, AUTOMATION_KEY].map((key) => db.sendCommand<string[]>(
+  const results = await Promise.all(Object.values(STREAMS).map(({ key }) => db.sendCommand<string[]>(
     ["ZREVRANGEBYSCORE", key, "+inf", cutoff],
     { abortSignal: AbortSignal.timeout(2_000) },
   )));

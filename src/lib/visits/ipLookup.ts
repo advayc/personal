@@ -30,7 +30,7 @@ export interface IpLookupResult {
   /** The announced BGP prefix that contains the address, and the networks that originate it. */
   routing: { prefix: string; origins: { asn: number; holder: string | null }[] } | null;
   /** The address block's RDAP record. Holder is the registrant organization, or the registry's description line. */
-  registration: { registry: string; url: string; name: string | null; holder: string | null; range: string | null; country: string | null } | null;
+  registration: { registry: string; url: string; name: string | null; holder: string | null; organization: string | null; range: string | null; country: string | null } | null;
   /** The PTR name and whether it resolves back to the address. Null means the forward check did not finish. */
   reverseDns: { name: string; confirmed: boolean | null } | null;
   /** Current Tor Project bulk-list membership for IPv4. Null means unsupported or unavailable. */
@@ -218,7 +218,7 @@ async function maxmindCity(ip: string, signal: AbortSignal): Promise<IpLocation 
 async function routing(ip: string, signal: AbortSignal): Promise<IpLookupResult["routing"]> {
   const data = await ripestat("prefix-overview", ip, signal);
   const prefix = text(data.resource, 50);
-  if (data.announced !== true || !prefix) return null;
+  if (data.announced !== true || !prefix || !containingNetwork(prefix, ip)) return null;
   const origins = list(data.asns).map(record).filter((origin) => Number.isSafeInteger(origin.asn))
     .map((origin) => ({ asn: origin.asn as number, holder: text(origin.holder) }));
   return { prefix, origins };
@@ -262,19 +262,15 @@ function registryUrl(url: URL) {
     && Object.hasOwn(REGISTRIES, url.hostname);
 }
 
-type Entity = { roles: string[]; kind: string | null; name: string | null; entities: Entity[] };
-function entities(value: unknown): Entity[] {
-  return list(value).map(record).map((entity) => {
+function registrantOrganizations(value: unknown): string[] {
+  return list(value).map(record).flatMap((entity) => {
     const card = list(list(entity.vcardArray)[1]).map(list);
     const field = (name: string) => text(card.find((property) => property[0] === name)?.[3]);
-    return { roles: list(entity.roles).filter((role): role is string => typeof role === "string"), kind: field("kind"), name: field("fn"), entities: entities(entity.entities) };
+    const kind = field("kind");
+    const name = kind === "org" ? field("fn") ?? field("org") : !kind ? field("org") : null;
+    const names = list(entity.roles).includes("registrant") && name ? [name] : [];
+    return names.concat(registrantOrganizations(entity.entities));
   });
-}
-
-/** The registrant organization, searching nested entities the way ARIN nests a customer under its ISP. */
-function registrant(found: Entity[]): string | null {
-  const direct = found.find((entity) => entity.roles.includes("registrant") && entity.kind === "org" && entity.name);
-  return direct?.name ?? found.map((entity) => registrant(entity.entities)).find(Boolean) ?? null;
 }
 
 async function registration(ip: string, signal: AbortSignal): Promise<IpLookupResult["registration"]> {
@@ -287,8 +283,15 @@ async function registration(ip: string, signal: AbortSignal): Promise<IpLookupRe
   const cidrs = list(body.cidr0_cidrs).map(record)
     .map((cidr) => `${String(cidr.v4prefix ?? cidr.v6prefix ?? "").toLowerCase()}/${Number(cidr.length)}`)
     .filter((cidr) => isIP(cidr.split("/")[0]));
-  const start = text(body.startAddress, 45);
-  const end = text(body.endAddress, 45);
+  const start = lookupAddress(body.startAddress);
+  const end = lookupAddress(body.endAddress);
+  if (!start || !end || familyOf(start) !== family || familyOf(end) !== family) return null;
+  const addresses = new BlockList();
+  addresses.addRange(start, end, family);
+  if (!addresses.check(ip, family)) return null;
+  // several registrant organizations can share an allocation. only surface an unambiguous name.
+  const names = [...new Set(registrantOrganizations(body.entities))];
+  const organization = names.length === 1 ? names[0] : null;
   // RIPE publishes descr lines as untitled remarks, and APNIC titles them "description".
   const description = list(body.remarks).map(record)
     .filter((remark) => remark.title === undefined || /^description$/i.test(String(remark.title)))
@@ -298,8 +301,9 @@ async function registration(ip: string, signal: AbortSignal): Promise<IpLookupRe
     registry: REGISTRIES[host] ?? host,
     url: found.url,
     name: text(body.name, 80),
-    holder: registrant(entities(body.entities)) ?? description,
-    range: cidrs.length === 1 ? cidrs[0] : start && end ? `${start} – ${end}` : null,
+    organization,
+    holder: organization ?? description,
+    range: cidrs.length === 1 && containingNetwork(cidrs[0], ip) ? cidrs[0] : `${start} – ${end}`,
     country: countryCode(body.country),
   };
 }

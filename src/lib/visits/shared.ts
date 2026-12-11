@@ -4,6 +4,11 @@ export const ADMIN_PATH = "/admin";
 export const ADMIN_ACTIONS = "/api/visits/admin";
 export const COLLECT_PATH = "/api/visits/collect";
 export const LOOKUP_PATH = "/api/visits/lookup";
+const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+export function visitUuid(value: unknown) {
+  return typeof value === "string" && UUID_V4.test(value) ? value.toLowerCase() : null;
+}
 
 /** Read in the browser before starting any analytics or incrementing the public counter. */
 export function browserOptsOut() {
@@ -95,6 +100,7 @@ export function landingCampaignEvidence(params: URLSearchParams) {
 
 export interface Visit {
   id: string;
+  sessionId?: string | null;
   at: number;
   path: string;
   requestedHost?: string | null;

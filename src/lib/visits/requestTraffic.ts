@@ -1,5 +1,6 @@
 import { BlockList, isIP } from "node:net";
 import { isbot } from "isbot";
+import { isLinkPreview } from "./traffic.ts";
 
 const GOOGLE_RANGES = "https://developers.google.com/static/crawling/ipranges/";
 const CRAWLER_FEEDS = [
@@ -94,13 +95,13 @@ export async function isVerifiedGoogleCrawler(agent: string, ip: string | null) 
 }
 
 export function reportedAutomation(agent: string) {
-  return Boolean(agent.trim()) && (isbot(agent) || OTHER_AUTOMATION.test(agent)
+  return Boolean(agent.trim()) && (isbot(agent) || isLinkPreview(agent) || OTHER_AUTOMATION.test(agent)
     || CRAWLER_FEEDS.some(({ agent: signature }) => signature.test(agent)));
 }
 
 export function isDocumentRequest(method: string, headers: Headers) {
   const destination = headers.get("sec-fetch-dest");
-  const purpose = [headers.get("sec-purpose"), headers.get("purpose")].join(" ");
+  const purpose = [headers.get("sec-purpose"), headers.get("purpose"), headers.get("x-moz")].join(" ");
   const accept = headers.get("accept");
   return method === "GET"
     && (!destination || destination === "document")

@@ -4,12 +4,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState, type CSSProperties } from "react";
-import { FiArrowRight, FiChevronDown, FiCpu, FiEye, FiEyeOff, FiHelpCircle, FiMonitor, FiUser, FiX } from "react-icons/fi";
+import { FiArrowRight, FiChevronDown, FiCpu, FiEye, FiEyeOff, FiGlobe, FiHelpCircle, FiLink, FiMonitor, FiUser, FiX } from "react-icons/fi";
 import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/adminAuth";
-import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, type Visit } from "@/lib/visits/shared";
+import { ADMIN_ACTIONS, ADMIN_PATH, LOOKUP_PATH, visitUuid, type Visit } from "@/lib/visits/shared";
 import type { IpLookupResult } from "@/lib/visits/ipLookup";
+import { loadNetworkDirectory, type NetworkDirectory } from "@/lib/visits/networkDirectory";
 import { reportedApp, SOURCE_EVIDENCE_LABELS, sourceOf } from "@/lib/visits/source";
-import { TRAFFIC_GROUP_LABELS, TRAFFIC_LABELS, dashboardTraffic, trafficGroup, type TrafficKind } from "@/lib/visits/traffic";
+import { TRAFFIC_FILTER_LABELS, TRAFFIC_LABELS, dashboardTraffic, matchesTraffic, trafficGroup, type TrafficKind } from "@/lib/visits/traffic";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { PageIcon, PlaceIcon, SourceIcon } from "@/components/VisitIcons";
 import { hasVisitStore, readVisits } from "@/lib/visits/store";
@@ -22,26 +23,29 @@ const REFRESH_MS = 30_000;
 const VisitLocationMap = dynamic(() => import("@/components/maps/VisitLocationMap"), {
   loading: () => <p className={styles.quiet}>Loading map…</p>,
 });
-type TrafficGroup = keyof typeof TRAFFIC_GROUP_LABELS;
-const BREAKDOWNS = ["source", "place", "page"] as const;
-const FILTERS = [...BREAKDOWNS, "traffic"] as const;
+const BREAKDOWNS = ["source", "place", "page", "network", "ref"] as const;
+const FILTERS = [...BREAKDOWNS, "session", "traffic"] as const;
 type BreakdownKey = (typeof BREAKDOWNS)[number];
 type FilterKey = (typeof FILTERS)[number];
 type Filters = Partial<Record<FilterKey, string>>;
 
 type Row = { label: string; icon: string | null; count: number; share: number; href: string; active: boolean };
-type RecentVisit = Visit & { iso: string; time: string; place: string; source: string; sourceKey: string; trafficKind: TrafficKind; trafficLabel: string };
+type RecentVisit = Visit & { iso: string; time: string; place: string; source: string; sourceKey: string; trafficKind: TrafficKind; trafficLabel: string; network: string | null; asn: number | null };
 type Day = { label: string; visits: RecentVisit[] };
 type Dashboard = {
   total: number;
   today: number;
   week: number;
   browserViews: number;
-  automation: number;
+  sessions: number;
+  sessionViews: number;
   sourceCount: number;
   sources: Row[];
   places: Row[];
   pages: Row[];
+  networks: Row[];
+  refs: Row[];
+  networkEdition: string | null;
   days: Day[];
   older: string | null;
   newest: string | null;
@@ -59,9 +63,9 @@ const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric
 const dayLabel = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" });
 const clock = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true });
 
-function placeOf(visit: Visit) {
+function placeOf(visit: Visit, includeRegion = true) {
   const country = visit.country && /^[A-Z]{2}$/.test(visit.country) ? countries.of(visit.country) : null;
-  return [visit.city, country].filter(Boolean).join(", ") || "unknown";
+  return [visit.city, includeRegion && visit.region, country].filter(Boolean).join(", ") || "unknown";
 }
 
 const locationSources = {
@@ -71,7 +75,7 @@ const locationSources = {
 };
 
 const trafficBadges = {
-  interaction: { label: "Human signal", icon: FiUser },
+  interaction: { label: "Reported input", icon: FiUser },
   browser: { label: "Browser view", icon: FiMonitor },
   automation: { label: "Automated", icon: FiCpu },
   unknown: { label: "Unknown", icon: FiHelpCircle },
@@ -83,17 +87,21 @@ function TrafficBadge({ visit }: { visit: RecentVisit }) {
   return <span className={styles.trafficBadge} data-status={status} title={visit.trafficLabel}><Icon aria-hidden />{label}</span>;
 }
 
-function classify(visit: Visit) {
+function classify(visit: Visit, directory: NetworkDirectory | null) {
   const source = sourceOf(visit);
   const trafficKind = dashboardTraffic(visit, reportedAutomation);
+  const network = directory?.lookup(visit.ip);
   return {
     ...visit,
     source: source.label,
     sourceKey: source.key,
     place: placeOf(visit),
     page: visit.path,
+    ref: visit.refTag ?? null,
+    network: network?.operator ?? null,
+    asn: network?.asn ?? null,
     trafficKind,
-    trafficLabel: !visit.traffic && trafficKind !== "legacy"
+    trafficLabel: !visit.traffic && (trafficKind === "bot" || trafficKind === "preview")
       ? `${TRAFFIC_LABELS[trafficKind]} (earlier user agent)`
       : TRAFFIC_LABELS[trafficKind],
   };
@@ -112,9 +120,11 @@ function hrefWith(filters: Filters, key: FilterKey, value: string | null) {
 
 function matches(visit: ClassifiedVisit, filters: Filters, skip?: FilterKey) {
   return FILTERS.every((key) => {
-    if (key === skip || !filters[key]) return true;
-    if (key === "traffic") return trafficGroup(visit.trafficKind) === filters.traffic;
-    return visit[key] === filters[key];
+    if (key === skip) return true;
+    if (key === "traffic") return matchesTraffic(visit.trafficKind, filters.traffic);
+    if (key === "session") return !filters.session || visit.sessionId === filters.session;
+    if (key === "place" && filters.place && filters.place === placeOf(visit, false)) return true;
+    return !filters[key] || visit[key] === filters[key];
   });
 }
 
@@ -125,12 +135,14 @@ function breakdown(visits: ClassifiedVisit[], filters: Filters, key: BreakdownKe
   for (const visit of visits) {
     if (!matches(visit, filters, key)) continue;
     const label = visit[key];
+    if (!label) continue;
     counts.set(label, (counts.get(label) ?? 0) + 1);
-    if (!icons.has(label)) icons.set(label, key === "source" ? visit.sourceKey : key === "place" ? visit.country : visit.path);
+    if (!icons.has(label)) icons.set(label, key === "source" ? visit.sourceKey : key === "place" ? visit.country : null);
   }
   const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const top = rows[0]?.[1] ?? 1;
-  const visible = rows.slice(0, MAX_ROWS);
+  // keep smaller networks and shared links available in the searchable lists.
+  const visible = key === "network" || key === "ref" ? rows : rows.slice(0, MAX_ROWS);
   const selected = filters[key];
   if (selected && !visible.some(([label]) => label === selected)) {
     const row = rows.find(([label]) => label === selected);
@@ -146,20 +158,14 @@ function breakdown(visits: ClassifiedVisit[], filters: Filters, key: BreakdownKe
   }));
 }
 
-function buildDashboard(records: Visit[], filters: Filters, now: number, after: string | null): Dashboard {
-  const visits = records.map(classify);
+function buildDashboard(records: Visit[], filters: Filters, now: number, after: string | null, directory: NetworkDirectory | null): Dashboard {
+  const visits = records.map((visit) => classify(visit, directory));
   const filtered = visits.filter((visit) => matches(visit, filters));
   const todayKey = dayKey.format(now);
   const yesterdayKey = dayKey.format(now - 86_400_000);
-  const trafficCounts = new Map<TrafficGroup, number>();
-  let allTraffic = 0;
-  const automation = filtered.filter((visit) => trafficGroup(visit.trafficKind) === "automation").length;
-  for (const visit of visits) {
-    if (!matches(visit, filters, "traffic")) continue;
-    allTraffic++;
-    const group = trafficGroup(visit.trafficKind);
-    trafficCounts.set(group, (trafficCounts.get(group) ?? 0) + 1);
-  }
+  const trafficRows = visits.filter((visit) => matches(visit, filters, "traffic"));
+  const browserRows = filtered.filter((visit) => trafficGroup(visit.trafficKind) === "browser");
+  const sessionIds = browserRows.map((visit) => visit.sessionId).filter(Boolean);
 
   const cursor = after ? filtered.findIndex((visit) => visit.id === after) : -1;
   const start = after && cursor < 0 ? filtered.length : cursor + 1;
@@ -180,31 +186,38 @@ function buildDashboard(records: Visit[], filters: Filters, now: number, after: 
     });
   }
 
-  const groups: TrafficGroup[] = ["browser", "automation"];
-  if (trafficCounts.has("unknown") || filters.traffic === "unknown") groups.push("unknown");
-  const trafficLinks = [null, ...groups].map((value) => ({
-    label: value ? TRAFFIC_GROUP_LABELS[value] : "all",
-    count: value ? trafficCounts.get(value) ?? 0 : allTraffic,
-    href: hrefWith(filters, "traffic", value),
-    active: value === (filters.traffic ?? null),
+  const options = Object.entries<string>(TRAFFIC_FILTER_LABELS);
+  const selected = filters.traffic ?? "browser";
+  if (!Object.hasOwn(TRAFFIC_FILTER_LABELS, selected) && Object.hasOwn(TRAFFIC_LABELS, selected)) {
+    options.push([selected, TRAFFIC_LABELS[selected as TrafficKind]]);
+  }
+  const trafficLinks = options.map(([value, label]) => ({
+    label,
+    count: trafficRows.filter((visit) => matchesTraffic(visit.trafficKind, value)).length,
+    href: hrefWith(filters, "traffic", value === "browser" ? null : value),
+    active: value === selected,
   }));
 
   return {
     total: filtered.length,
     today: filtered.filter((visit) => dayKey.format(visit.at) === todayKey).length,
     week: filtered.filter((visit) => visit.at > now - 7 * 86_400_000).length,
-    browserViews: filtered.filter((visit) => trafficGroup(visit.trafficKind) === "browser").length,
-    automation,
+    browserViews: browserRows.length,
+    sessions: new Set(sessionIds).size,
+    sessionViews: sessionIds.length,
     sourceCount: new Set(filtered.filter((visit) => visit.sourceKey !== "unknown").map((visit) => visit.source)).size,
     sources: breakdown(visits, filters, "source"),
     places: breakdown(visits, filters, "place"),
     pages: breakdown(visits, filters, "page"),
+    networks: breakdown(visits, filters, "network"),
+    refs: breakdown(visits, filters, "ref"),
+    networkEdition: directory?.edition ?? null,
     days,
     older: start + visible.length < filtered.length ? ADMIN_PATH + "?" + base : null,
     newest: after ? newest : null,
-    active: BREAKDOWNS.filter((key) => filters[key]).map((key) => ({
+    active: FILTERS.filter((key) => key !== "traffic" && filters[key]).map((key) => ({
       key,
-      label: filters[key]!,
+      label: key === "session" ? "tab session" : filters[key]!,
       clear: hrefWith(filters, key, null),
     })),
     trafficLinks,
@@ -231,13 +244,26 @@ function Header({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-function Breakdown({ title, kind, rows }: { title: string; kind: BreakdownKey; rows: Row[] }) {
+function Breakdown({ title, kind, rows, note }: { title: string; kind: BreakdownKey; rows: Row[]; note?: React.ReactNode }) {
+  const [query, setQuery] = useState("");
+  const searchable = kind === "network" || kind === "ref";
+  const showSearch = searchable && (rows.length > MAX_ROWS || Boolean(query));
+  const filtered = query ? rows.filter((row) => row.label.toLowerCase().includes(query.trim().toLowerCase())) : rows;
+  const shown = searchable ? filtered.slice(0, MAX_ROWS) : filtered;
+  const selected = filtered.find((row) => row.active);
+  if (selected && !shown.includes(selected)) shown.push(selected);
   return (
-    <section className={styles.breakdown} aria-labelledby={`${title}-title`}>
-      <h2 id={`${title}-title`}>{title}</h2>
-      {rows.length ? (
+    <section className={styles.breakdown} aria-labelledby={`${kind}-title`}>
+      <h2 id={`${kind}-title`}>{title}</h2>
+      {note && <p className={styles.quiet}>{note}</p>}
+      {showSearch && (
+        <input className="mt-3 w-full rounded border border-current bg-transparent px-2 py-1 text-sm"
+          type="search" aria-label={`Find ${title}`} placeholder={`Find among ${rows.length} ${title}`}
+          value={query} onChange={(event) => setQuery(event.target.value)} />
+      )}
+      {shown.length ? (
         <ul>
-          {rows.map((row) => (
+          {shown.map((row) => (
             <li key={row.label}>
               <Link
                 href={row.href}
@@ -249,6 +275,7 @@ function Breakdown({ title, kind, rows }: { title: string; kind: BreakdownKey; r
                   <span className={styles.icon}>
                     {kind === "source" ? <SourceIcon source={row.icon ?? ""} /> :
                       kind === "place" ? <PlaceIcon country={row.icon} /> :
+                      kind === "network" ? <FiGlobe /> : kind === "ref" ? <FiLink /> :
                       <PageIcon path={row.label} />}
                   </span>
                   <span>{row.label}</span>
@@ -259,7 +286,7 @@ function Breakdown({ title, kind, rows }: { title: string; kind: BreakdownKey; r
           ))}
         </ul>
       ) : (
-        <p className={styles.quiet}>nothing yet</p>
+        <p className={styles.quiet}>{query ? "no matches" : "nothing yet"}</p>
       )}
     </section>
   );
@@ -371,7 +398,8 @@ function AddressLookup({ ip, visit }: { ip: string; visit: RecentVisit }) {
   const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns" | "torExit">, string, string | null][] = [
     ["location", location ? `Location · ${lookupSource}` : "Location estimate", place || null],
     ["routing", "Routing · RIPEstat", routing ? [routing.prefix, ...routing.origins.map(({ asn, holder }) => [`AS${asn}`, holder].filter(Boolean).join(" · "))].join(" / ") : null],
-    ["registration", "Registration · RDAP", registration ? [registration.registry, registration.holder, registration.name, registration.range].filter(Boolean).join(" · ") : null],
+    ["registration", "Registered network organization · RDAP", registration?.organization ?? null],
+    ["registration", "Address block · RDAP", registration ? [registration.registry, registration.organization ? null : registration.holder, registration.name, registration.range].filter(Boolean).join(" · ") : null],
     ["reverseDns", "Reverse DNS", reverseDns ? `${reverseDns.name} (${reverseDns.confirmed === true ? "forward match" : reverseDns.confirmed === false ? "no forward match" : "forward check unavailable"})` : null],
     ["torExit", "Tor exit · current IPv4 list", torExit === true ? "Listed" : torExit === false ? "No match on current list" : result?.ip.includes(":") ? "IPv6 check unavailable" : null],
   ];
@@ -394,7 +422,7 @@ function AddressLookup({ ip, visit }: { ip: string; visit: RecentVisit }) {
             {mapLocation && <VisitLocationMap key={`${result.checkedAt}:${showCapture}`} location={mapLocation} source={showCapture ? "Vercel at capture" : lookupSource} />}
             <dl className={styles.details}>
               {rows.map(([source, label, value]) => (
-                <div key={source}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
+                <div key={label}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
               ))}
               {location?.timeZone && <div><dt>Estimated time zone</dt><dd>{location.timeZone}</dd></div>}
               {location?.network && <div><dt>Matching location network</dt><dd>{location.network}</dd></div>}
@@ -427,6 +455,7 @@ function VisitDetails({ visit }: { visit: RecentVisit }) {
     ...(visit.clickMarker ? [["Click parameter present", visit.clickMarker]] : []),
     ...(visit.tag ? [["Earlier link tag", visit.tag]] : []),
     ["Connection IP", visit.ip],
+    ["Network operator · DB-IP ASN", visit.network && `${visit.network} (AS${visit.asn})`],
     ["Address supplied by", visit.ipSource === "socket" ? "Server connection" : visit.ipSource],
     ["Location at capture · Vercel estimate", [visit.city, visit.region, visit.country].filter(Boolean).join(", ")],
     ...(visit.captureTimeZone ? [["Time zone at capture", visit.captureTimeZone]] : []),
@@ -438,13 +467,16 @@ function VisitDetails({ visit }: { visit: RecentVisit }) {
       <dl className={styles.details}>
         {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value || missing}</dd></div>)}
       </dl>
+      {visit.sessionId && trafficGroup(visit.trafficKind) === "browser" && (
+        <p><Link className="underline" href={hrefWith({}, "session", visit.sessionId)}>All pages in this tab session</Link></p>
+      )}
       {visit.ip && <AddressLookup key={visit.ip} ip={visit.ip} visit={visit} />}
     </>
   );
 }
 
 function Activity({ dashboard }: { dashboard: Dashboard }) {
-  const { total, today, week, browserViews, automation, sourceCount, sources, places, pages, days, older, newest, active, trafficLinks, clearFiltersHref, updated } = dashboard;
+  const { total, today, week, browserViews, sessions, sessionViews, sourceCount, sources, places, pages, networks, refs, networkEdition, days, older, newest, active, trafficLinks, clearFiltersHref, updated } = dashboard;
   const router = useRouter();
 
   // Re-run getServerSideProps so new visits appear without a manual reload.
@@ -463,14 +495,16 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
     <>
       <section className={styles.intro}>
         <h1>visits.</h1>
-        <p>recorded traffic from the last 30 days, in toronto time. human signal means the browser reported input.</p>
+        <p>retained page views from the last 30 days, in toronto time. reported input means the visible page received a pointer, wheel or keyboard event.</p>
         <p className={styles.live}><span aria-hidden="true" />updated {updated}{!newest && " · refreshes every 30 seconds while browsing the list"}</p>
       </section>
 
       <dl className={styles.stats}>
         <div><dt>showing</dt><dd>{total}</dd></div>
         <div><dt>browser views</dt><dd>{browserViews}</dd></div>
-        <div><dt>automation signals</dt><dd>{automation}</dd></div>
+        <div><dt>tab sessions</dt><dd>{sessionViews ? sessions : "—"}</dd>
+          <small className={styles.count}>{sessionViews} of {browserViews} browser views had a session ID</small>
+        </div>
         <div><dt>this week</dt><dd>{week}</dd></div>
         <div><dt>today</dt><dd>{today}</dd></div>
         <div><dt>sources</dt><dd>{sourceCount}</dd></div>
@@ -507,6 +541,10 @@ function Activity({ dashboard }: { dashboard: Dashboard }) {
       <div className={styles.breakdowns}>
         <Breakdown title="sources" kind="source" rows={sources} />
         <Breakdown title="places" kind="place" rows={places} />
+        <Breakdown title="networks" kind="network" rows={networks} note={networkEdition
+          ? <>the network carrying the visit may belong to an office, ISP, cloud host or VPN. <a className="underline" href="https://db-ip.com" rel="noreferrer">DB-IP</a> · {networkEdition}</>
+          : "network directory unavailable. individual IP lookups are still available in visit details."} />
+        <Breakdown title="shared links" kind="ref" rows={refs} note={<>add <code>?ref=company</code> to a link to count views of that link, including forwarded copies.</>} />
       </div>
       <Breakdown title="pages" kind="page" rows={pages} />
 
@@ -616,17 +654,20 @@ export const getServerSideProps = (async ({ req, res, query }) => {
   const filters: Filters = {};
   for (const key of FILTERS) {
     const value = query[key];
-    if (typeof value === "string" && value.length <= 200) filters[key] = value;
+    if (typeof value === "string" && value.length > 0 && value.length <= 200) filters[key] = value;
   }
-  if (filters.traffic && !Object.hasOwn(TRAFFIC_GROUP_LABELS, filters.traffic)) {
-    if (Object.hasOwn(TRAFFIC_LABELS, filters.traffic)) filters.traffic = trafficGroup(filters.traffic as TrafficKind);
-    else delete filters.traffic;
+  if (filters.session) {
+    const id = visitUuid(filters.session);
+    if (id) filters.session = id;
+    else delete filters.session;
   }
+  if (filters.traffic && !Object.hasOwn(TRAFFIC_FILTER_LABELS, filters.traffic) && !Object.hasOwn(TRAFFIC_LABELS, filters.traffic)) delete filters.traffic;
 
   let dashboard: Dashboard | null = null;
   if (hasVisitStore()) {
     try {
-      dashboard = buildDashboard(await readVisits(), filters, Date.now(), typeof query.after === "string" ? query.after : null);
+      const [visits, directory] = await Promise.all([readVisits(), loadNetworkDirectory()]);
+      dashboard = buildDashboard(visits, filters, Date.now(), typeof query.after === "string" ? query.after : null, directory);
     } catch {
       console.error("Could not load portfolio visit activity");
     }
