@@ -1,5 +1,8 @@
 import { Resolver } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+import { blockList, familyOf, isPublicAddress, lookupAddress, type Family } from "./ipAddress.ts";
+
+export { isPublicAddress, lookupAddress } from "./ipAddress.ts";
 
 const TIMEOUT_MS = 6_000;
 const RIPESTAT = "https://stat.ripe.net/data";
@@ -8,7 +11,7 @@ const TOR_LIST = "https://check.torproject.org/torbulkexitlist";
 
 export type LookupSource = "location" | "maxmind" | "routing" | "registration" | "reverseDns" | "torExit";
 export interface IpLocation {
-  source: "ripestat" | "maxmind-geolite" | "maxmind-geoip";
+  source: "ripestat" | "maxmind-geolite" | "maxmind-geoip" | "dbip";
   country: string;
   region: string | null;
   city: string | null;
@@ -19,6 +22,11 @@ export interface IpLocation {
   /** Share of the requested IP space covered by the result, when supplied. */
   coveragePercent: number | null;
   dataAsOf: string | null;
+  /** Optional network fields from the same address-validated City Plus response. */
+  traits?: {
+    organization: string | null; isp: string | null; domain: string | null;
+    connection: string | null; flags: string[];
+  };
 }
 
 export interface IpLookupResult {
@@ -27,6 +35,7 @@ export interface IpLookupResult {
   /** False for private, local, documentation and other special-purpose addresses. They have no public records. */
   public: boolean;
   location: IpLocation | null;
+  localEstimate?: IpLocation;
   /** The announced BGP prefix that contains the address, and the networks that originate it. */
   routing: { prefix: string; origins: { asn: number; holder: string | null }[] } | null;
   /** The address block's RDAP record. Holder is the registrant organization, or the registry's description line. */
@@ -39,52 +48,7 @@ export interface IpLookupResult {
   unavailable: LookupSource[];
 }
 
-type Family = "ipv4" | "ipv6";
-const familyOf = (ip: string): Family => (isIP(ip) === 6 ? "ipv6" : "ipv4");
-
-function blockList(family: Family, cidrs: unknown[]) {
-  const list = new BlockList();
-  for (const cidr of cidrs) {
-    const match = typeof cidr === "string" ? /^([0-9a-f:.]+)\/(\d{1,3})$/i.exec(cidr) : null;
-    const bits = Number(match?.[2]);
-    if (match && isIP(match[1]) && familyOf(match[1]) === family && bits <= (family === "ipv6" ? 128 : 32)) {
-      list.addSubnet(match[1], bits, family);
-    }
-  }
-  return list;
-}
-
-// IANA special-purpose blocks that are not globally reachable, plus multicast and reserved space.
-const NOT_PUBLIC = {
-  ipv4: blockList("ipv4", [
-    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
-    "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
-  ]),
-  ipv6: blockList("ipv6", [
-    "::/127", "::ffff:0:0/96", "64:ff9b:1::/48", "100::/64", "2001:db8::/32", "3fff::/20", "fc00::/7", "fe80::/10", "ff00::/8",
-  ]),
-};
-
-/** The canonical form of a stored address, or null when the value is not a single IP address. */
-export function lookupAddress(value: unknown) {
-  if (typeof value !== "string" || value.length > 45 || value.includes("%")) return null;
-  const family = isIP(value);
-  if (family === 4) return value;
-  if (family !== 6) return null;
-  const ip = new URL(`http://[${value}]`).hostname.slice(1, -1);
-  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(ip);
-  if (!mapped) return ip;
-  const high = parseInt(mapped[1], 16);
-  const low = parseInt(mapped[2], 16);
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-}
-
-export function isPublicAddress(ip: string) {
-  const family = familyOf(ip);
-  return !NOT_PUBLIC[family].check(ip, family);
-}
-
-const text = (value: unknown, max = 160) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
+const text = (value: unknown, max = 160) => (typeof value === "string" && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value) ? value.trim().slice(0, max) : null);
 const record = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const countryCode = (value: unknown) => (typeof value === "string" && /^[A-Z]{2}$/.test(value) ? value : null);
@@ -132,7 +96,7 @@ async function ripestat(endpoint: string, ip: string, signal: AbortSignal) {
 }
 
 async function geoLite(ip: string, signal: AbortSignal): Promise<IpLocation | null> {
-  const data = await ripestat("maxmind-geo-lite", ip, signal);
+  const data = await ripestat("maxmind-geo-lite", ip, AbortSignal.any([signal, AbortSignal.timeout(2_500)]));
   const candidates = list(data.located_resources).flatMap((resource) => list(record(resource).locations)).map(record)
     .flatMap((place) => {
       const country = countryCode(place.country);
@@ -169,6 +133,22 @@ async function geoLite(ip: string, signal: AbortSignal): Promise<IpLocation | nu
     coveragePercent: consistent && typeof covered_percentage === "number" && covered_percentage >= 0 && covered_percentage <= 100
       ? covered_percentage : null,
     dataAsOf: text(data.result_time, 30),
+  };
+}
+
+const TRAIT_FLAGS = {
+  is_anycast: "Anycast", is_anonymous_vpn: "VPN", is_hosting_provider: "Hosting provider",
+  is_public_proxy: "Public proxy", is_residential_proxy: "Residential proxy", is_tor_exit_node: "Tor exit",
+};
+
+function networkTraits(traits: Record<string, unknown>) {
+  const domain = text(traits.domain, 253);
+  return {
+    organization: text(traits.organization),
+    isp: text(traits.isp),
+    domain: domain && /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain) ? domain.toLowerCase() : null,
+    connection: text(traits.connection_type, 40),
+    flags: Object.entries(TRAIT_FLAGS).filter(([key]) => traits[key] === true).map(([, label]) => label),
   };
 }
 
@@ -212,14 +192,24 @@ async function maxmindCity(ip: string, signal: AbortSignal): Promise<IpLocation 
     network: network.cidr,
     coveragePercent: null,
     dataAsOf: null,
+    ...(geoip ? { traits: networkTraits(traits) } : {}),
   };
 }
 
 async function routing(ip: string, signal: AbortSignal): Promise<IpLookupResult["routing"]> {
-  const data = await ripestat("prefix-overview", ip, signal);
+  // Network Info is the smaller IP-specific alternative when Prefix Overview is slow.
+  const data = await ripestat("prefix-overview", ip, AbortSignal.any([signal, AbortSignal.timeout(2_500)])).catch(() => null);
+  if (!data) {
+    const info = await ripestat("network-info", ip, signal);
+    const prefix = containingNetwork(info.prefix, ip)?.cidr;
+    const origins = list(info.asns).map((asn) => typeof asn === "string" && /^\d+$/.test(asn) ? Number(asn) : asn)
+      .filter((asn): asn is number => typeof asn === "number" && Number.isSafeInteger(asn) && asn > 0 && asn < 4294967295)
+      .map((asn) => ({ asn, holder: null }));
+    return prefix && origins.length ? { prefix, origins } : null;
+  }
   const prefix = text(data.resource, 50);
   if (data.announced !== true || !prefix || !containingNetwork(prefix, ip)) return null;
-  const origins = list(data.asns).map(record).filter((origin) => Number.isSafeInteger(origin.asn))
+  const origins = list(data.asns).map(record).filter(({ asn }) => typeof asn === "number" && Number.isSafeInteger(asn) && asn > 0 && asn < 4294967295)
     .map((origin) => ({ asn: origin.asn as number, holder: text(origin.holder) }));
   return { prefix, origins };
 }

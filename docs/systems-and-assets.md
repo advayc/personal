@@ -23,7 +23,30 @@ The GPU retains the existing interactive Anatomy study. PID and Kalman studies r
 - [Seiko chronograph instructions](https://www.seikowatches.com/instructions/html/SEIKO_8R46_8R48_EN/BONDSYbeydwwtz).
 - [KHK internal and planetary gears](https://www.khkgears.us/media/1015/03-internal.pdf).
 
-## Image provenance
+## Project films
+
+Each project has a full 1920 × 1080 H.264 movie with stereo AAC, a silent 768 × 432 hover loop, and a WebP poster in both sizes. All video runs at 60 fps. The index loads posters first. Pressing play opens the full film with sound. The two supplemental Chess videos live under `public/projects/chess-tile-cnn`.
+
+The edits combine application captures, animated interactions, macOS wallpapers, and original instrumental music. The cursor paths and zooms are timed for the films. Examples that use sample inputs are identified in the footage or its caption.
+
+| Project | Material in the film |
+| --- | --- |
+| Focus | Native macOS views with a sample blocklist, timer, music controls and weekly history. The capture does not start a live block. |
+| Chess Engine & BetterTile | The Opera Game in the review UI, a board screenshot passed through BetterTile and Stockfish, and a replay of four scans from the historical benchmark at one-fifth speed. |
+| Wrapped | The Go report template with synthetic messages. No Messages database is used. |
+| Seva Eats | Guest and volunteer app captures with example requests, plus the request form rendered from the web project. |
+| GQ Atlas | The project's UI and map renderer with a Toronto temperature series and a rotating precipitation globe. |
+| GFSS Calendar | The calendar's built-in sample clubs and events for April 2026. |
+| GQ Planets | The project’s sample CSV, model checkpoint and evaluation charts. |
+| Sitemaker | A sample résumé with a staged parser response. The theme editor and exported HTML come from the app. |
+| 67 detector | The OpenCV drawing program with simulated hand landmarks fed into the drawing logic, independent of the webcam and detection model. The exhibition photos remain on the page. |
+| Nums | A local sample hit and recorded read-only responses from the count and badge endpoints. |
+| Spy | The app’s iOS captures, with turn changes and private cards animated for the walkthrough. |
+| MiWay | A recorded transit snapshot shown in the route leaderboard and map. |
+
+After replacing an export, run `node scripts/check-project-demos.mjs` with Node 24 and `ffprobe` on the path. It checks the media dimensions, stream formats, audio length, presentation timestamps and fast-start layout against the project list.
+
+## Original image provenance
 
 Captured 20 October 2026; static images avoid third-party embeds and keep project previews available when demos go offline.
 
@@ -41,6 +64,6 @@ Captured 20 October 2026; static images avoid third-party embeds and keep projec
 
 The cube’s six face turns update cubie positions and sticker normals; each face accepts quarter, half, or three-quarter turns, and cubie motion eases into its new position. The cube renders as a small geometry model rather than exact engineering CAD.
 
-The 1200 × 630 social preview is rendered from site typography, charcoal background and the existing portrait. The Sitemaker walkthrough GIF is converted from the linked original project demo video. No AI-generated project demos were used.
+The 1200 × 630 social preview is rendered from site typography, charcoal background and the existing portrait. The original Sitemaker walkthrough GIF remains in the asset folder.
 
 Movement reference: [Seiko column wheel and vertical clutch](https://www.seikowatches.com/se-en/products/prospex/8R).

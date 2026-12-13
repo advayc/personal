@@ -2,10 +2,9 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { randomUUID } from "node:crypto";
 import { isPublishedPage } from "@/lib/portfolioPages";
 import { adminSecret, hasAdminSession, sameOrigin, visitRateBucket } from "@/lib/visits/adminAuth";
-import { connectionIp } from "@/lib/visits/connectionIp";
-import { captureLocation } from "@/lib/visits/captureLocation";
+import { captureConnection } from "@/lib/visits/connectionIp";
 import { createInteractionReceipt, interactionReceiptTime } from "@/lib/visits/interactionReceipt";
-import { campaignTag, clickMarker, publicReferrerPath, referringDomain, requestHostname, visitUuid } from "@/lib/visits/shared";
+import { campaignTag, clickMarker, navigationKind, publicReferrerPath, referringDomain, requestHostname, visitUuid } from "@/lib/visits/shared";
 import { hasVisitStore, recordInteraction, recordVisit } from "@/lib/visits/store";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { browserTraffic, trafficGroup } from "@/lib/visits/traffic";
@@ -46,35 +45,38 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   const traffic = browserTraffic(signals);
 
-  const vercel = process.env.VERCEL === "1";
-  const ip = connectionIp(req.headers["x-vercel-forwarded-for"], req.socket.remoteAddress, vercel);
+  const connection = captureConnection((name) => req.headers[name], req.socket.remoteAddress, process.env.VERCEL === "1");
   const requestedHost = requestHostname(req.headers.host);
   const host = referringDomain(referrer, requestedHost ?? "");
   const onSite = internal === true && !host;
   const id = submittedId ?? randomUUID();
+  const sessionId = trafficGroup(traffic) === "browser" ? visitUuid(req.body.sessionId) : null;
+  const navigation = navigationKind(req.body.navigation);
+  const documentViewId = sessionId && (navigation === "spa" || navigation === "restore") ? visitUuid(req.body.documentViewId) : null;
   const now = Date.now();
   try {
     const at = await recordVisit({
       id,
-      sessionId: trafficGroup(traffic) === "browser" ? visitUuid(req.body.sessionId) : null,
+      sessionId,
+      navigation,
+      ...(documentViewId && documentViewId !== id ? { documentViewId } : {}),
       at: now,
       path: canonicalPath,
       requestedHost,
-      ...captureLocation((name) => req.headers[name], vercel && Boolean(ip)),
+      ...connection,
       referrer: host,
       referrerPath: publicReferrerPath(host, referrerPath),
       internal: onSite,
       previousPath: onSite && isPublishedPage(previousPath) ? previousPath.replace(/\/$/, "") || "/" : null,
       utmSource: campaignTag(utmSource),
       utmMedium: campaignTag(utmMedium),
+      utmCampaign: campaignTag(req.body.utmCampaign),
       refTag: campaignTag(refTag),
       clickMarker: clickMarker(req.body?.clickMarker),
-      ip,
-      ipSource: ip ? (vercel ? "Vercel" : "socket") : null,
       agent: agent.slice(0, 384) || null,
       tag: campaignTag(tag),
       traffic,
-    }, visitRateBucket(ip ?? "unknown", secret, now));
+    }, visitRateBucket(connection.ip ?? "unknown", secret, now));
     if (submittedId && requestReceipt === true && traffic === "browser" && at) {
       return res.status(200).json({ receipt: createInteractionReceipt(id, canonicalPath, at, secret) });
     }

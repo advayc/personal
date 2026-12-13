@@ -13,7 +13,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingIncludes: {
-    '/admin': ['./.visit-data/dbip-asn.mmdb'],
+    '/api/visits/lookup': ['./.visit-data/dbip-city.mmdb'],
+    '/admin': ['./.visit-data/dbip-asn.mmdb', './.visit-data/openasn.mmdb', './.visit-data/apple-relays.json'],
   },
   allowedDevOrigins: ['10.0.0.225', 'localhost', '127.0.0.1'],
   experimental: {
@@ -40,7 +41,12 @@ const nextConfig = {
         '/icons/fast/:path*',
         '/icons/:path*',
         '/experiences/:path*',
-        '/projects/sitemaker-demo.mp4',
+        '/projects/:slug-demo.mp4',
+        '/projects/:slug-preview.mp4',
+        '/projects/:slug-poster.webp',
+        '/projects/:slug-thumb.webp',
+        '/projects/chess-tile-cnn/:clip.mp4',
+        '/projects/chess-tile-cnn/:clip-poster.webp',
         '/projects/sitemaker-demo.webm',
       ].map((source) => ({
         source,

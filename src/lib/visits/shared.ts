@@ -4,6 +4,19 @@ export const ADMIN_PATH = "/admin";
 export const ADMIN_ACTIONS = "/api/visits/admin";
 export const COLLECT_PATH = "/api/visits/collect";
 export const LOOKUP_PATH = "/api/visits/lookup";
+export const PROXY_FLAGS = ["tor", "vpn", "proxy", "res-proxy"] as const;
+export const NAVIGATION_LABELS = {
+  navigate: "Document opened",
+  reload: "Page reloaded",
+  back_forward: "Browser history",
+  restore: "Restored from back/forward cache",
+  spa: "On-site page change",
+} as const;
+export type NavigationKind = keyof typeof NAVIGATION_LABELS;
+
+export function navigationKind(value: unknown) {
+  return typeof value === "string" && Object.hasOwn(NAVIGATION_LABELS, value) ? value as NavigationKind : null;
+}
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export function visitUuid(value: unknown) {
@@ -80,7 +93,7 @@ export function campaignTag(value: unknown) {
   return /^[a-z0-9][a-z0-9._-]{0,39}$/i.test(tag) ? tag : null;
 }
 
-const CLICK_MARKERS = ["gclid", "msclkid", "fbclid"] as const;
+const CLICK_MARKERS = ["gclid", "msclkid", "fbclid", "li_fat_id", "ttclid", "twclid", "gbraid", "wbraid"] as const;
 type ClickMarker = (typeof CLICK_MARKERS)[number];
 
 export function clickMarker(value: unknown): ClickMarker | null {
@@ -90,10 +103,13 @@ export function clickMarker(value: unknown): ClickMarker | null {
 /** Retain only the name of an unambiguous click marker. Its value is a tracking identifier. */
 export function landingCampaignEvidence(params: URLSearchParams) {
   const markers = CLICK_MARKERS.filter((marker) => /\S/.test(params.get(marker) ?? ""));
+  const read = (key: string) => params.getAll(key).length === 1 ? campaignTag(params.get(key)) : null;
+  const utmCampaign = read("utm_campaign");
   return {
-    utmSource: campaignTag(params.get("utm_source")),
-    utmMedium: campaignTag(params.get("utm_medium")),
-    refTag: campaignTag(params.get("ref")),
+    utmSource: read("utm_source"),
+    utmMedium: read("utm_medium"),
+    ...(utmCampaign ? { utmCampaign } : {}),
+    refTag: read("ref"),
     clickMarker: markers.length === 1 ? markers[0] : null,
   };
 }
@@ -101,6 +117,8 @@ export function landingCampaignEvidence(params: URLSearchParams) {
 export interface Visit {
   id: string;
   sessionId?: string | null;
+  documentViewId?: string | null;
+  navigation?: NavigationKind | null;
   at: number;
   path: string;
   requestedHost?: string | null;
@@ -113,6 +131,7 @@ export interface Visit {
   tag?: string | null;
   utmSource?: string | null;
   utmMedium?: string | null;
+  utmCampaign?: string | null;
   refTag?: string | null;
   clickMarker?: ClickMarker | null;
   referrerPath?: string | null;
@@ -121,13 +140,25 @@ export interface Visit {
   previousPath?: string | null;
   ip?: string | null;
   ipSource?: "Vercel" | "socket" | null;
+  ipHeader?: "x-vercel-forwarded-for" | "x-forwarded-for" | "socket" | null;
+  proxyFlags?: (typeof PROXY_FLAGS)[number][];
   agent?: string | null;
   traffic?: Exclude<TrafficKind, "legacy">;
 }
 
-/** Only public social permalink shapes. Never store a referrer's query or fragment. */
+/** Public job boards use a tenant slug. Discard job IDs, application paths and query strings. */
+export function jobBoardSlug(host: string, path: string) {
+  if (!/^(?:(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io|jobs(?:\.eu)?\.lever\.co|jobs\.ashbyhq\.com|jobs\.smartrecruiters\.com)$/.test(host)) return null;
+  const slug = /^\/([a-z][a-z0-9_-]{0,59})(?:\/|$)/i.exec(path)?.[1];
+  return slug && !/^(?:account|admin|api|apply|applications?|candidates?|embed|jobs?|login|oauth|password|profile|search|settings|users?)$/i.test(slug)
+    ? slug : null;
+}
+
+/** Only public social permalinks and job-board names. Never store a referrer's query or fragment. */
 export function publicReferrerPath(host: string | null, path: unknown) {
   if (!host || typeof path !== "string" || path.length > 240) return null;
+  const board = jobBoardSlug(host, path);
+  if (board) return "/" + board;
   if (/(^|\.)linkedin\.com$/.test(host) && /^\/(?:in|company|posts|feed\/update)\/[\w:-]+\/?$/.test(path)) return path;
   if (/^(?:www\.)?github\.com$/.test(host) && /^\/[\w-]+(?:\/[\w.-]+(?:\/(?:issues|pull)\/\d+)?)?\/?$/.test(path)) return path;
   if (/^(?:www\.)?(?:x|twitter)\.com$/.test(host) && /^\/\w+\/status\/\d+\/?$/.test(path)) return path;

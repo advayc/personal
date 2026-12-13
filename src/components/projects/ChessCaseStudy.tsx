@@ -1,6 +1,5 @@
 import ProjectImage from "@/components/ProjectImage";
-import ProjectVideo from "@/components/ProjectVideo";
-import HoverVideo from "./HoverVideo";
+import { DemoPlayer } from "@/components/ProjectVideo";
 import styles from "./ChessCaseStudy.module.css";
 
 const root = "/projects/chess-tile-cnn";
@@ -8,29 +7,18 @@ const root = "/projects/chess-tile-cnn";
 export default function ChessCaseStudy() {
   return (
     <div className={styles.study}>
-      <figure className={`project-demo ${styles.reviewDemo}`}>
-        <ProjectVideo
-          src={`${root}/game-review-demo.mp4`}
-          poster={`${root}/game-review-demo.webp`}
-          alt="Chess Engine game review walkthrough"
-        />
-        <figcaption>Step through the Opera Game to see how Stockfish classifies moves and suggests alternatives.</figcaption>
-      </figure>
       <section className="project-description">
         <h2>Reading the board, one square at a time</h2>
         <p>Before Stockfish can search, the image has to become a position. BetterTile’s board finder searches the grayscale image for an 8 × 8 grid; a browser worker samples it into 64 tiles. BetterTile scores every tile in a single batch as empty or one of 12 piece and color combinations.</p>
         <p>The app shows detection boxes and flags uncertain squares for review. The finder checks small shifts of the grid and lowers confidence when a square’s label changes. Pawn direction helps infer orientation; without pawns, White remains at the bottom. The player confirms the position before analysis.</p>
       </section>
-      <figure className="project-demo">
-        <ProjectImage
-          src={`${root}/chess-scan.gif`}
-          alt="BetterTile labels pieces on a Chess.com board"
-          width={880}
-          height={520}
-          sizes="(max-width: 1088px) calc(100vw - 48px), 1040px"
-        />
-        <figcaption>BetterTile’s detection overlay on a Chess.com board.</figcaption>
-      </figure>
+      <DemoPlayer
+        title="BetterTile board detection"
+        src={root + "/scan-demo.mp4"}
+        poster={root + "/scan-poster.webp"}
+        duration={16.8}
+        caption="Drop in a board screenshot, inspect the rook on d7, and see Stockfish’s suggested move."
+      />
       <figure className="project-demo">
         <ProjectImage
           src={`${root}/pipeline.png`}
@@ -62,10 +50,13 @@ export default function ChessCaseStudy() {
         <p>On an Apple M3, its median paired warm full scan was 2.84× faster using the same board-finding algorithm. This is a historical comparison, not a timing result for the current finder; the timings exclude image decode, model startup, rendering and Stockfish.</p>
         <p>The app now uses BetterTile’s own finder. On the same 155 boards in a Node CPU accuracy test, 106 were exact without flags and 40 more were exact with flags; nine were wrong and all nine were flagged. All 25 non-board images were rejected. This test measured accuracy only.</p>
       </section>
-      <figure className="project-demo">
-        <HoverVideo src={`${root}/comparison.mp4`} poster={`${root}/demo-poster.png`} />
-        <figcaption>Measured scans replay at one-fifth speed. Each clock stops at its recorded time.</figcaption>
-      </figure>
+      <DemoPlayer
+        title="BetterTile and Fenshot"
+        src={root + "/comparison.mp4?v=2"}
+        poster={root + "/comparison-poster.webp"}
+        duration={26.4}
+        caption="Four historical scans replay at one-fifth speed. Each clock stops at its recorded time."
+      />
       <section className="project-description">
         <h2>Moves, accuracy and rating estimates</h2>
         <p>Stockfish searches up to three lines for each position. The review compares the played move’s estimated win chance with the best line and assigns labels such as Book, Best, Great or Brilliant; the move labels contribute to accuracy and a rough game-rating estimate.</p>

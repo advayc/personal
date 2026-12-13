@@ -1,13 +1,13 @@
 import type { GetStaticPaths, GetStaticProps } from "next";
 import ProjectImage from "@/components/ProjectImage";
+import ProjectVideo from "@/components/ProjectVideo";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
+import { FiArrowDown, FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
 const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
-const ProjectVideo = dynamic(() => import("@/components/ProjectVideo"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
 const GqAtlasShowcase = dynamic(() => import("@/components/projects/GqAtlasShowcase"));
 const GqAtlasDetails = dynamic(() => import("@/components/projects/GqAtlasDetails"));
@@ -27,6 +27,9 @@ export default function ProjectPage({ project }: { project: Project }) {
       </div>
       <p>{project.summary}</p>
       <div className="project-links">
+        {appProject && project.demo && (
+          <a href="#demo">watch demo <FiArrowDown aria-hidden="true" /></a>
+        )}
         {project.url && (
           <a href={project.url}>
             {project.urlLabel || "visit project"} <FiArrowUpRight aria-hidden="true" />
@@ -54,50 +57,7 @@ export default function ProjectPage({ project }: { project: Project }) {
       <article className={`project-article${appProject ? " app-project" : ""}`}>
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
-        {project.slug === "gq-atlas" && <><img src="/projects/gq-atlas-cover.png" alt="Earth Trend Atlas: See how the climate has changed where you live" style={{width: "100%", height: "auto", display: "block"}} /><GqAtlasShowcase /></>}
-        {project.slug === "seva-eats" && <img src="/projects/seva-banner.png" alt="Seva Eats" style={{width: "100%", height: "auto", display: "block"}} />}
-        {project.image && (
-          <figure
-            className={`project-demo${project.slug === "67-detector" ? " photo-demo" : ""}${project.slug === "wrapped" ? " wrapped-demo-crop" : ""}`}
-          >
-            {["sitemaker", "focus", "gq-atlas", "spy", "seva-eats", "gfss-calendar", "wrapped", "miway-leaderboard", "nums", "gq-planets"].includes(project.slug) ? (
-              <ProjectVideo
-                src={`/projects/${project.slug}-demo.mp4`}
-                webmSrc={project.slug === "sitemaker" ? "/projects/sitemaker-demo.webm" : undefined}
-                poster={`/projects/${project.slug}-poster.${project.slug === "sitemaker" ? "webp" : "png"}`}
-                alt={project.imageAlt || project.title}
-              />
-            ) : (
-              <ProjectImage
-                className="project-hero-image"
-                lightboxClassName={project.slug === "wrapped" ? "wrapped-lightbox" : undefined}
-                src={project.image}
-                priority
-                animated={project.animated}
-                alt={project.imageAlt || project.title}
-                width={project.imageWidth || 1440}
-                height={project.imageHeight || 900}
-                sizes={
-                  project.slug === "67-detector" ? "(max-width: 588px) calc(100vw - 48px), 540px" :
-                  "(max-width: 1088px) calc(100vw - 48px), 1040px"
-                }
-              />
-            )}
-            <figcaption>
-              {project.slug === "sitemaker" ? (
-                <>
-                  a live product walkthrough ·{" "}
-                  <a href="https://github.com/advayc/sitemaker/blob/main/public/sitemaker_demo_video.mp4">
-                    original project video
-                  </a>
-                  {" · "}<a href="/projects/sitemaker-demo-hq.gif" download>gif version</a>
-                </>
-              ) : (
-                project.imageCaption || `${project.title} — project preview`
-              )}
-            </figcaption>
-          </figure>
-        )}
+        {project.demo && <ProjectVideo key={project.slug} project={project} priority={!appProject} />}
         {project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
           <section className="project-description">
             <h2>about the project</h2>
@@ -112,6 +72,22 @@ export default function ProjectPage({ project }: { project: Project }) {
             )}
           </section>
         )}
+        {project.image && (
+          <figure className={project.slug === "67-detector" ? "project-demo photo-demo" : "project-demo"}>
+            <ProjectImage
+              className="project-hero-image"
+              src={project.image}
+              alt={project.imageAlt || project.title}
+              width={project.imageWidth || 1440}
+              height={project.imageHeight || 900}
+              sizes={project.slug === "67-detector"
+                ? "(max-width: 588px) calc(100vw - 48px), 540px"
+                : "(max-width: 1088px) calc(100vw - 48px), 1040px"}
+            />
+            {project.imageCaption && <figcaption>{project.imageCaption}</figcaption>}
+          </figure>
+        )}
+        {project.slug === "gq-atlas" && <GqAtlasShowcase />}
         {project.slug === "wrapped" && (
           <section className="wrapped-how" aria-labelledby="wrapped-how-title">
             <h2 id="wrapped-how-title">how it works</h2>

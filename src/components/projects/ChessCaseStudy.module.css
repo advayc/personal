@@ -6,7 +6,3 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-
-.reviewDemo :global(.project-video-zoom):is(:hover, :focus-visible) > video {
-  transform: none;
-}

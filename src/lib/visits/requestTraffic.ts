@@ -3,6 +3,8 @@ import { isbot } from "isbot";
 import { isLinkPreview } from "./traffic.ts";
 
 const GOOGLE_RANGES = "https://developers.google.com/static/crawling/ipranges/";
+// Product feeds can overlap. Match a complete, versioned token before consulting its own feed.
+const versionedAgent = (name: string) => new RegExp(`(?:^|[ (;])${name}/\\d+(?:\\.\\d+)*(?=$|[ ;)])`, "i");
 const CRAWLER_FEEDS = [
   {
     kind: "google_inspection",
@@ -34,6 +36,12 @@ const CRAWLER_FEEDS = [
     url: "https://www.bing.com/toolbox/bingbot.json",
     agent: /(?:^|[ (;])(?:bingbot|msnbot)\/[\d.]+(?=$|[ ;)])/i,
   },
+  { kind: "gptbot", url: "https://openai.com/gptbot.json", agent: versionedAgent("GPTBot") },
+  { kind: "oai_search", url: "https://openai.com/searchbot.json", agent: versionedAgent("OAI-SearchBot") },
+  { kind: "oai_ads", url: "https://openai.com/adsbot.json", agent: versionedAgent("OAI-AdsBot") },
+  { kind: "chatgpt_user", url: "https://openai.com/chatgpt-user.json", agent: versionedAgent("ChatGPT-User") },
+  { kind: "perplexitybot", url: "https://www.perplexity.ai/perplexitybot.json", agent: versionedAgent("PerplexityBot") },
+  { kind: "perplexity_user", url: "https://www.perplexity.ai/perplexity-user.json", agent: versionedAgent("Perplexity-User") },
 ] as const;
 
 // These signatures establish reported automation, but lack a matching provider-owned feed here.
@@ -45,18 +53,22 @@ const rangeCache = new Map<string, FeedCache>();
 
 async function loadRanges(url: string) {
   const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(1500) });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    await response.body?.cancel();
+    return null;
+  }
   const { prefixes } = await response.json();
   if (!Array.isArray(prefixes) || !prefixes.length) return null;
 
   const ranges = new BlockList();
   for (const prefix of prefixes) {
+    if (prefix?.ipv4Prefix !== undefined && prefix?.ipv6Prefix !== undefined) return null;
     const cidr = prefix?.ipv4Prefix ?? prefix?.ipv6Prefix;
-    const match = typeof cidr === "string" && /^([^/]+)\/([1-9]\d{0,2})$/.exec(cidr);
+    const match = typeof cidr === "string" && /^([a-f\d:.]+)\/([1-9]\d{0,2})$/i.exec(cidr);
     if (!match) return null;
     const [, address, bits] = match;
-    const family = prefix.ipv4Prefix ? 4 : 6;
-    if (isIP(address) !== family) return null;
+    const family = prefix.ipv4Prefix !== undefined ? 4 : 6;
+    if (isIP(address) !== family || Number(bits) > (family === 6 ? 128 : 32)) return null;
     ranges.addSubnet(address, Number(bits), family === 6 ? "ipv6" : "ipv4");
   }
   return ranges;
@@ -79,7 +91,7 @@ function crawlerRanges(url: string) {
 
 /** Verify the claimed crawler against a specific provider's public CIDRs using a trusted client IP. */
 export async function verifiedCrawlerTraffic(agent: string, ip: string | null) {
-  if (!ip) return null;
+  if (!ip || ip.includes("%") || isLinkPreview(agent) || OTHER_AUTOMATION.test(agent)) return null;
   const family = isIP(ip);
   if (!family) return null;
   const claims = CRAWLER_FEEDS.filter(({ agent: signature }) => signature.test(agent));

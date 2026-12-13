@@ -54,6 +54,11 @@ export function visitRateBucket(ip: string, secret: string, now: number) {
   return sign(`rate:${Math.floor(now / 600_000)}:${ip}`, secret);
 }
 
+// An admin can follow an IP across retained visits without putting the address into URLs and access logs.
+export function addressKey(ip: string, secret: string) {
+  return sign(`address-filter:${ip}`, secret).slice(0, 32);
+}
+
 export function privateResponse(res: ServerResponse) {
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
