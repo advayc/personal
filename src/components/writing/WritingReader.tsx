@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Components } from "hast-util-to-jsx-runtime";
@@ -21,7 +21,7 @@ function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
   const directive = props["data-writing-directive"];
   const type = props["data-type"] || "";
   const anchor = props["data-writing-anchor"];
-  const wrapWithAnchor = (content: ReactNode) => anchor ? (
+  const wrapWithAnchor = (content: ReactElement) => anchor ? (
     <div id={anchor} className="writing-anchor">{content}</div>
   ) : content;
   if (directive === "interactive") {
