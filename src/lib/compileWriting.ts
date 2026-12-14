@@ -86,6 +86,22 @@ export function compileWriting(markdown: string): WritingDocument {
     delete node.data;
     if (node.type !== "element") return;
 
+    if (node.properties["data-writing-directive"] === "sources") {
+      const sourceList = node.children.find(
+        (child): child is Element =>
+          child.type === "element" && (child.tagName === "ul" || child.tagName === "ol"),
+      );
+      if (sourceList) {
+        sourceList.tagName = "ol";
+        let sourceNumber = 0;
+        for (const child of sourceList.children) {
+          if (child.type !== "element" || child.tagName !== "li") continue;
+          sourceNumber += 1;
+          child.properties.id = `source-${sourceNumber}`;
+        }
+      }
+    }
+
     // Preserve react-markdown's URL policy when shipping the compiled document.
     for (const key of Object.keys(node.properties)) {
       if (!Object.hasOwn(urlAttributes, key)) continue;

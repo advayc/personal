@@ -25,10 +25,9 @@ function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
   }
   if (directive === "sources") {
     return (
-      <details className="writing-sources">
-        <summary>Sources <FiChevronDown aria-hidden="true" /></summary>
+      <section className="writing-sources" aria-label="References">
         <div className="writing-source-list">{children}</div>
-      </details>
+      </section>
     );
   }
   return <div {...props}>{children}</div>;

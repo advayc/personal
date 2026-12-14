@@ -57,12 +57,13 @@
 .writing-body .katex-display { margin:1.45em 0; overflow-x:auto; overflow-y:hidden; padding:4px 0; font-size:1.03em; }
 .writing-body .writing-word-count { margin-top:54px; padding:16px 0 0; border-top:1px solid var(--line); color:var(--muted); font:12px "Helvetica Neue",Helvetica,ui-sans-serif,sans-serif; font-variant-numeric:tabular-nums; }
 .writing-body .writing-sources { margin:1em 0 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-family:"Helvetica Neue",Helvetica,ui-sans-serif,sans-serif; }
-.writing-sources > summary { display:flex; justify-content:space-between; align-items:center; padding:15px 2px; color:var(--ink); font-size:14px; cursor:pointer; list-style:none; }
-.writing-sources > summary::-webkit-details-marker { display:none; }.writing-source-list { padding:0 0 12px; }
-.writing-source-list ul { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
-.writing-source-list li { position:relative; padding-left:13px; color:var(--muted); font-size:12px; line-height:1.65; overflow-wrap:anywhere; }
-.writing-source-list li::before { position:absolute; top:.72em; left:1px; width:5px; height:5px; border-radius:50%; background:var(--accent); content:""; }
+.writing-source-list { padding:16px 0 12px; }
+.writing-source-list ol { display:grid; gap:12px; margin:0; padding:0; list-style:none; counter-reset:writing-source; }
+.writing-source-list li { position:relative; padding-left:2.6em; color:var(--muted); font-size:12px; line-height:1.65; overflow-wrap:anywhere; counter-increment:writing-source; }
+.writing-source-list li::before { position:absolute; top:0; left:0; color:var(--ink); font-variant-numeric:tabular-nums; content:"[" counter(writing-source) "]"; }
 .writing-source-list a { color:var(--ink); text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:3px; text-decoration-thickness:1px; }.writing-source-list a:hover { color:var(--accent); }
+.writing-body a[href^="#source-"] { color:var(--accent); font-size:.78em; font-variant-numeric:tabular-nums; line-height:0; text-decoration:none; vertical-align:super; }
+.writing-body a[href^="#source-"]:hover { text-decoration:underline; text-underline-offset:2px; }
 .writing-body .compression-study { margin:2em 0 2.3em; padding:17px 0 16px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-family:"Helvetica Neue",Helvetica,ui-sans-serif,sans-serif; line-height:1.5; }
 .compression-study-heading { display:flex; align-items:baseline; justify-content:space-between; gap:15px; margin:0 0 15px; }
 .compression-study-heading h3 { margin:0; font-size:15px; line-height:1.4; font-weight:550; letter-spacing:-.01em; }

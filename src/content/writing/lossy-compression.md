@@ -6,11 +6,11 @@
 
 ### 1.1 Background Information:
 
-Digital media has become one of the largest sources of data production. Images, audio, and videos appear across social media, streaming platforms, and communication services. Raw media files can start extremely large. For instance, an uncompressed 1080p image can exceed 6 MB, a minute of uncompressed audio may require around 10 MB, and raw HD video can exceed over 100 MB per minute (TechTarget, 2023). The Systems that rely on real-time streaming, cloud storage, cannot efficiently function without compressing the media used (Techtarget, 2023).
+Digital media has become one of the largest sources of data production. Images, audio, and videos appear across social media, streaming platforms, and communication services. Raw media files can start extremely large. For instance, an uncompressed 1080p image can exceed 6 MB, a minute of uncompressed audio may require around 10 MB, and raw HD video can exceed over 100 MB per minute [6](#source-6). Systems that rely on real-time streaming and cloud storage cannot function efficiently without compressing the media they use [6](#source-6).
 
-Lossy compression works by reducing the file size by removing information that is less perceptible to humans. For images, this includes fine details and small color differences. With audio, this includes any masked frequency components and signals that are outside natural hearing ranges (TechTarget, 2023).
+Lossy compression works by reducing the file size by removing information that is less perceptible to humans [2](#source-2), [6](#source-6). For images, this includes fine details and small color differences. With audio, this includes masked frequency components and signals that are outside natural hearing ranges [6](#source-6).
 
-These compression techniques are used by services such as YouTube, Instagram, Spotify, and video-conferencing platforms. Still images are typically compressed using Discrete Cosine Transform (DCT) methods such as JPEG. Audio compression standards such as MP3 however, depend on psychoacoustic models to remove various frequencies (Rao et al., 1990; Hamilton, 1992). Without lossy compression, large-scale distribution of media would be impractical with typical bandwidth and storage constraints. This image compression can be shown in Figure 1.
+These compression techniques are used by services such as YouTube, Instagram, Spotify, and video-conferencing platforms. Still images are typically compressed using Discrete Cosine Transform (DCT) methods such as JPEG [14](#source-14). Audio compression standards such as MP3, however, depend on psychoacoustic models to remove various frequencies [7](#source-7), [5](#source-5). Without lossy compression, large-scale distribution of media would be impractical with typical bandwidth and storage constraints. This image compression can be shown in Figure 1.
 
 :::interactive{type="jpeg-overview"}
 :::
@@ -24,7 +24,7 @@ To answer this, the evaluation focuses on the two major methods of lossy compres
 - DCT-based image compression, used in formats such as JPEG
 - Psychoacoustic-based audio compression, used in formats such as MP3
 
-These compression methods were chosen because they showcase two different algorithmic strategies. DCT-based image compression removes the spatial redundancy by transforming the pixel blocks into components of their frequencies and removing less important frequencies (Rao et al. 1990). Psychoacoustic audio compression uses the models of human hearing to remove frequencies that are unheard by the human ear (Hamilton 1992).
+These compression methods were chosen because they showcase two different algorithmic strategies. DCT-based image compression removes spatial redundancy by transforming pixel blocks into frequency components and removing less important frequencies [7](#source-7). Psychoacoustic audio compression uses models of human hearing to remove frequencies that are unheard by the human ear [5](#source-5).
 
 ### 1.3 Need for Compression
 
@@ -35,7 +35,7 @@ In our current day and age, lossy compression is extremely important for maintai
 - Services that are handling millions of uploads per day depend on compression to manage server load and lower the storage costs.
 - Smaller files load faster on mobile networks and environments with lower-bandwidth.
 
-At the same time, there are many trade offs with lossy compression (Wang and Bovik, 2004). Higher compression leads to more visible or audible compression artifacts, while lower compression preserves the quality but keeps the file size high. Evaluating the effectiveness of different algorithms requires analyzing where this balance is the most optimal and how well each method preserves the visible quality at different levels of compression.
+At the same time, there are many trade offs with lossy compression [11](#source-11). Higher compression leads to more visible or audible compression artifacts, while lower compression preserves the quality but keeps the file size high. Evaluating the effectiveness of different algorithms requires analyzing where this balance is the most optimal and how well each method preserves visible quality at different levels of compression.
 
 ## 2. Background Information
 
@@ -43,7 +43,7 @@ At the same time, there are many trade offs with lossy compression (Wang and Bov
 
 Digital signals often contain redundant information. This can be information that is repeated or easily predicted. In images, nearby pixels often have similar brightness or color. While in audio, adjacent samples often follow predictable patterns. Removing these redundant patterns can be used to reduce file size without strongly affecting the main content.
 
-Spatial redundancy occurs in images, where the neighboring pixels often share similar values. Temporal redundancy is found in audio, as consecutive samples are typically closely related over time. Perceptual redundancy refers to portions of a signal that the human senses are less sensitive to and can be removed with minimal perceived loss. Together, these concepts form the foundation of lossy compression techniques (Digital Image Processing, Gonzalez and Woods).
+Spatial redundancy occurs in images, where neighboring pixels often share similar values. Temporal redundancy is found in audio, as consecutive samples are typically closely related over time. Perceptual redundancy refers to portions of a signal that the human senses are less sensitive to and can be removed with minimal perceived loss. Together, these concepts form the foundation of lossy compression techniques [4](#source-4).
 
 :::interactive{type="perception"}
 :::
@@ -57,23 +57,21 @@ Lossy compression follows three main steps. These steps are shown in image and a
 
 #### 2.2.1 Frequency Transforming
 
-Frequency Transforming transforms the signal from the spatial or time domain into frequency components. JPEG uses an 8x8 Discrete Cosine Transform. MP3 uses the Modified Discrete Cosine Transform. Low frequency components store the main structure. High frequency components store fine detail. Research shows high frequencies are less important for perception
-
-(JPEG lecture, UTexas, 2020).
+Frequency Transforming transforms the signal from the spatial or time domain into frequency components. JPEG uses an 8x8 Discrete Cosine Transform. MP3 uses the Modified Discrete Cosine Transform. Low frequency components store the main structure. High frequency components store fine detail. Research on perceptual audio coding also uses the MDCT [1](#source-1), while JPEG lecture notes explain the reduced importance of high frequencies for perception [8](#source-8).
 
 :::interactive{type="dct"}
 :::
 
 #### 2.2.2 Quantization
 
-Quantization reduces the precision of less important frequency values. This removes noncritical data. Stronger quantization increases compression but increases visible or audible artifacts (Smith 2003).
+Quantization reduces the precision of less important frequency values. This removes noncritical data. Stronger quantization increases compression but increases visible or audible artifacts [10](#source-10).
 
 :::interactive{type="quantization"}
 :::
 
 #### 2.2.3 Entropy Coding
 
-Entropy coding removes remaining statistical redundancy. JPEG and MP3 often use Huffman coding. This step does not remove visible detail, but it only compresses the quantized data by encoding consistent symbols with shorter codes (Wiegand, Schwarz 2011).
+Entropy coding removes remaining statistical redundancy. JPEG and MP3 often use Huffman coding. This step does not remove visible detail; it compresses the quantized data by encoding common symbols with shorter codes [12](#source-12).
 
 ### 2.3 Metrics for Evaluation
 
@@ -87,13 +85,13 @@ $$
 \text{Compression ratio} = \frac{\text{uncompressed size}}{\text{compressed size}}
 $$
 
-Therefore, if an uncompressed image is 10 MB and the compressed version is 1 MB, the compression ratio is 10\:1. You can compute the same quantity in bits per sample or bits per pixel. (Gonzalez and Woods, 2018).
+Therefore, if an uncompressed image is 10 MB and the compressed version is 1 MB, the compression ratio is 10\:1. You can compute the same quantity in bits per sample or bits per pixel [4](#source-4), [15](#source-15).
 
 The compression ratio is used to compare storage savings across algorithms. A higher ratio means greater compression and a lower size. On its own, the compression ratio does not indicate the quality. It needs to be paired with objective or subjective quality measures to effectively measure the quality.
 
 #### 2.3.2 Peak Signal-to-Noise Ratio (PSNR)
 
-Peak Signal-to-Noise Ratio (PSNR) is an objective image quality metric that measures the difference between an original image and a compressed image. It is the logarithmic ratio between the maximum pixel value of the image and the mean squared error (MSE) between the corresponding pixels in the reference and compressed images. PSNR is expressed in decibels (dB) (Wang and Bovik, 2004).
+Peak Signal-to-Noise Ratio (PSNR) is an objective image quality metric that measures the difference between an original image and a compressed image. It is the logarithmic ratio between the maximum pixel value of the image and the mean squared error (MSE) between the corresponding pixels in the reference and compressed images. PSNR is expressed in decibels (dB) [11](#source-11).
 
 For an image with pixel values ranging from 0 to “MAX”, the PSNR is defined with the formula:
 
@@ -101,23 +99,23 @@ $$
 \mathrm{PSNR} = 10 \log_{10}\left(\frac{\mathrm{MAX}^2}{\mathrm{MSE}}\right)
 $$
 
-Higher PSNR values indicate smaller average pixel differences between the original and the compressed image. However, the PSNR does not model visual perception and treats all pixel errors equally, regardless of spatial structure. As a result, the PSNR may remain relatively high even when compression artifacts such as blocking or ringing are clearly visible (Wang and Bovik, 2004).
+Higher PSNR values indicate smaller average pixel differences between the original and the compressed image. However, PSNR does not model visual perception and treats all pixel errors equally, regardless of spatial structure. As a result, the PSNR may remain relatively high even when compression artifacts such as blocking or ringing are clearly visible [11](#source-11).
 
-If an uncompressed image is 10 MB and the compressed version is 1 MB, the compression ratio is 10\:1. You can compute the same quantity in bits per sample or bits per pixel. Texts on image compression define compression ratio this way and relate it to bits per pixel for images (Gonzalez and Woods, 2018).
+Texts on image compression define compression ratio as the original size divided by the compressed size and relate it to bits per pixel for images [4](#source-4).
 
 #### 2.3.2 Structural Similarity Index Measure (SSIM)
 
 The Structural Similarity Index measure (SSIM) measures similarity between two images. It compares corresponding patches in the reference and the compressed image. It evaluates three components: luminance, contrast, and structure.
 
-SSIM can be introduced as an alternative to PSNR, which treats each pixel difference independently and does not model visual perception. SSIM models the idea that humans are sensitive to changes in local structure patterns rather than isolated pixel errors (Wang and Bovik, 2004).
+SSIM can be introduced as an alternative to PSNR, which treats each pixel difference independently and does not model visual perception. SSIM models the idea that humans are sensitive to changes in local structure patterns rather than isolated pixel errors [11](#source-11).
 
-The SSIM produces a score between −1 and 1. In practice, scores fall between 0 and 1. A score of 1 means identical images. Higher SSIM usually corresponds to higher perceived quality. Many studies treat SSIM above about 0.95 as high quality, with small visible differences, and values below about 0.85 as clearly degraded, although the exact threshold depends on the content and viewing conditions (Wang and Bovik, 2004)
+The SSIM produces a score between −1 and 1. In practice, scores fall between 0 and 1. A score of 1 means identical images. Higher SSIM usually corresponds to higher perceived quality. Many studies treat SSIM above about 0.95 as high quality, with small visible differences, and values below about 0.85 as clearly degraded, although the exact threshold depends on the content and viewing conditions [11](#source-11).
 
 #### 2.3.3 MOS: Mean Opinion Score
 
 Mean Opinion Score (MOS) is a subjective quality metric. Human listeners or viewers rate quality on a discrete scale. The most common scale runs from 1 to 5, where 1 means bad quality and 5 means excellent quality. The MOS is the average of all ratings for a given test condition.
 
-Researchers use MOS to compare codecs at different bitrates. For example, an MP3 encoder at 64 kbps might receive MOS around “fair,” while higher bitrates receive ratings closer to “good” or “excellent,” depending on the content and the codec (Shang et al., 2021).
+Researchers use MOS to compare codecs at different bitrates. For example, an MP3 encoder at 64 kbps might receive MOS around “fair,” while higher bitrates receive ratings closer to “good” or “excellent,” depending on the content and the codec [9](#source-9).
 
 ### 2.4 Methodology
 
@@ -127,15 +125,15 @@ This investigation uses a controlled analysis to evaluate the effects of lossy c
 
 The original image was taken from the Kodak Lossless True Color Image Suite and was stored in a lossless PNG format. JPEG compression was then applied at quality levels of 95, 75, 50, 30, and 10 using a standard JPEG encoding system. Each compressed image was then decoded back into the spatial domain for visibility and comparisons.
 
-The PSNR values then were calculated by calculating the mean squared error between the original image and each compressed image pixel by pixel. The SSIM values were calculted using a sliding-window comparison algorithm that evaluates the brightness, contrast, and structural similarity, following the formulation defined by Wang and Bovik (2004). All of the metrics were calculated relative to the original reference image to maintain consistency.
+The PSNR values were calculated from the mean squared error between the original image and each compressed image, pixel by pixel. The SSIM values were calculated using a sliding-window comparison algorithm that evaluates brightness, contrast, and structural similarity, following the formulation defined by Wang and Bovik [11](#source-11). All metrics were calculated relative to the original reference image to maintain consistency.
 
 #### 2.4.2 Audio Compression Method
 
-The audio sample used in this investigation was a 59-second uncompressed WAV file downloaded from File-Examples.com. The audio file contains musical tones, and strong harmonics.
+The audio sample used in this investigation was a 59-second uncompressed WAV file downloaded from File-Examples.com [13](#source-13). The audio file contains musical tones and strong harmonics.
 
 Time-domain waveforms were initially examined but showed minimal visible differences across bitrates due to MP3 preserving overall amplitude envelopes. As a result, spectrograms were used to analyze compression effects in the frequency domain. Spectrograms were generated using a short-time Fourier transform with consistent window size and overlap parameters for all audio samples.
 
-Mean Opinion Score (MOS) values were not measured experimentally. Instead, expected MOS ranges were taken from published codec evaluation studies and peer-reviewed literature that report average listener ratings for MP3 audio at specific bitrates under controlled conditions (Shang et al., 2021). These values provide a reference point rather than a direct subjective measurement.
+Mean Opinion Score (MOS) values were not measured experimentally. Instead, expected MOS ranges were taken from published codec evaluation studies and peer-reviewed literature that report average listener ratings for MP3 audio at specific bitrates under controlled conditions [9](#source-9). These values provide a reference point rather than a direct subjective measurement.
 
 ## 3. Image and Audio Lossy Compression
 
@@ -143,8 +141,8 @@ Mean Opinion Score (MOS) values were not measured experimentally. Instead, expec
 
 This section presents two practical evaluations and metrics of lossy compression. The first uses a real photograph from the Kodak Lossless True Color Image Suite as followed:
 
-![Figure 2. Original Image Kodak Image 20 (Fink, 2012)](/writing/lossy-compression/assets/kodim20.png)
-*Figure 2. Original Image Kodak Image 20 (Fink, 2012)*
+![Figure 2. Original Image Kodak Image 20 [3]](/writing/lossy-compression/assets/kodim20.png)
+*Figure 2. Original Image Kodak Image 20 [3](#source-3)*
 
 The original file is lossless. This provides a clean reference for measuring PSNR and SSIM after JPEG compression. The reference image contains fine textures in the metal body, high contrast edges on the wing, and smooth gradients in the background. These regions test how JPEG handles different frequencies. They also reveal how quantization affects detail as compression increases.
 
@@ -201,7 +199,7 @@ The curve shows a steady increase in the PSNR as the JPEG quality increases. The
 
 ### 3.2 MP3 Audio Compression Outputs
 
-This section evaluates lossy compression using a 10 MB WAV file taken from the website file-examples.com (2024).
+This section evaluates lossy compression using a 10 MB WAV file taken from File-Examples.com [13](#source-13).
 
 The WAV file stores audio in uncompressed PCM format. MP3 then applies a psychoacoustic model and the Modified Discrete Cosine Transform (MDCT) to discard information irrelevant to human hearing. Lower bitrates remove more spectral components. Strong compression collapses high-frequency content and produces pre-echo and smearing artifacts.
 
@@ -280,7 +278,7 @@ At higher, more aggressive amounts of compression, both of the algorithms showca
 
 Overall, the analysis shows that lossy compression is the most effective when it is tuned to the visible limits of the medium. Both JPEG and MP3 can reduce data by factors of five to twenty while maintaining a level of quality that is suitable for everyday use. The relevance of Lossy Compression algorithms are seen because they can be extremely efficient and accurate for managing modern multimedia data.
 
-## 6. Citations
+## 6. References
 
 :::sources
 - Davidson, G., et al. [“High Quality Audio Coding with MDCTNet.”](https://arxiv.org/abs/2212.04583) arXiv, Dec. 2022.
