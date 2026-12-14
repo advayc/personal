@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Components } from "hast-util-to-jsx-runtime";
@@ -14,14 +14,19 @@ type Typeface = "serif" | "sans" | "mono";
 type MarkdownDivProps = ComponentProps<"div"> & {
   "data-writing-directive"?: string;
   "data-type"?: string;
+  "data-writing-anchor"?: string;
 };
 
 function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
   const directive = props["data-writing-directive"];
   const type = props["data-type"] || "";
+  const anchor = props["data-writing-anchor"];
+  const wrapWithAnchor = (content: ReactNode) => anchor ? (
+    <div id={anchor} className="writing-anchor">{content}</div>
+  ) : content;
   if (directive === "interactive") {
-    if (type === "card-math") return <CardMathStudy />;
-    return <LossyCompressionStudies kind={type} />;
+    if (type === "card-math") return wrapWithAnchor(<CardMathStudy />);
+    return wrapWithAnchor(<LossyCompressionStudies kind={type} />);
   }
   if (directive === "sources") {
     return (

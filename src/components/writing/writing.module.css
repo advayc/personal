@@ -64,6 +64,8 @@
 .writing-source-list a { color:var(--ink); text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:3px; text-decoration-thickness:1px; }.writing-source-list a:hover { color:var(--accent); }
 .writing-body a[href^="#source-"] { color:var(--accent); font-size:.78em; font-variant-numeric:tabular-nums; line-height:0; text-decoration:none; vertical-align:super; }
 .writing-body a[href^="#source-"]:hover { text-decoration:underline; text-underline-offset:2px; }
+.writing-body a[href^="#figure-"],.writing-body a[href^="#table-"] { color:var(--accent); text-decoration:underline; text-decoration-color:color-mix(in srgb,var(--accent) 55%,transparent); text-underline-offset:3px; }
+.writing-body [id^="figure-"],.writing-body [id^="table-"],.writing-anchor { scroll-margin-top:24px; }
 .writing-body .compression-study { margin:2em 0 2.3em; padding:17px 0 16px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-family:"Helvetica Neue",Helvetica,ui-sans-serif,sans-serif; line-height:1.5; }
 .compression-study-heading { display:flex; align-items:baseline; justify-content:space-between; gap:15px; margin:0 0 15px; }
 .compression-study-heading h3 { margin:0; font-size:15px; line-height:1.4; font-weight:550; letter-spacing:-.01em; }
