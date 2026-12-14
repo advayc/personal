@@ -20,7 +20,7 @@ function timeLabel(seconds: number) {
 }
 
 export function DemoPlayer({
-  id, title, src, poster, duration, caption, thumbnail, priority,
+  id, title, src, poster, duration, caption, chapters, thumbnail, priority,
 }: PlayerProps) {
   const opener = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLVideoElement>(null);
@@ -33,6 +33,7 @@ export function DemoPlayer({
   const [hasFrame, setHasFrame] = useState(false);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [chapter, setChapter] = useState(0);
   const previewSrc = thumbnail?.clip ?? src;
   const compact = Boolean(thumbnail);
   const requested = !compact || hovered || focused;
@@ -88,6 +89,7 @@ export function DemoPlayer({
     if (!dialog.current || dialog.current.open) return;
     preview.current?.pause();
     setFailed(false);
+    setChapter(0);
     // Mount only the requested film, keeping play() within the gesture on iOS.
     flushSync(() => setOpen(true));
     dialog.current.showModal();
@@ -101,6 +103,13 @@ export function DemoPlayer({
     setOpen(false);
     setHovered(false);
     opener.current?.focus({ preventScroll: true });
+  };
+
+  const jump = (time: number) => {
+    const video = player.current;
+    if (!video) return;
+    video.currentTime = time;
+    void video.play().catch(() => {});
   };
 
   const view = (
@@ -188,10 +197,29 @@ export function DemoPlayer({
               controls
               playsInline
               onError={() => setFailed(true)}
+              onTimeUpdate={chapters && ((event) => {
+                const time = event.currentTarget.currentTime;
+                const next = chapters.findIndex((part) => part.time > time);
+                setChapter((next === -1 ? chapters.length : next) - 1);
+              })}
             />
           )}
-          <div className={styles.description} id={description}>
-            {failed ? <a href={src}>Open the MP4 directly</a> : caption}
+          <div className={styles.description}>
+            <span id={description} hidden={Boolean(chapters) || failed}>{caption}</span>
+            {failed ? <a href={src}>Open the MP4 directly</a> : chapters && (
+              <div className={styles.chapters} role="group" aria-label="Video chapters">
+                {chapters.map(({ time, label }, index) => (
+                  <button
+                    key={time}
+                    type="button"
+                    aria-current={index === chapter ? "time" : undefined}
+                    onClick={() => jump(time)}
+                  >
+                    <span>{timeLabel(time)}</span> {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </dialog>
@@ -216,15 +244,18 @@ export default function ProjectVideo({
 }) {
   if (!project.demo) return null;
   const base = "/projects/" + project.slug;
+  const revision = project.demo.revision;
+  const version = "?v=" + (revision ?? 2);
+  const previewVersion = revision ? version : "";
   return (
     <DemoPlayer
       {...project.demo}
       id="demo"
       title={project.title}
-      src={base + "-demo.mp4?v=2"}
-      poster={base + "-poster.webp?v=2"}
+      src={base + "-demo.mp4" + version}
+      poster={base + "-poster.webp" + version}
       priority={priority}
-      thumbnail={thumbnail ? { still: base + "-thumb.webp", clip: base + "-preview.mp4" } : undefined}
+      thumbnail={thumbnail ? { still: base + "-thumb.webp" + previewVersion, clip: base + "-preview.mp4" + previewVersion } : undefined}
     />
   );
 }

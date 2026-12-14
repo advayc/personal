@@ -25,18 +25,18 @@ The GPU retains the existing interactive Anatomy study. PID and Kalman studies r
 
 ## Project films
 
-Each project has a full 1920 × 1080 H.264 movie with stereo AAC, a silent 768 × 432 hover loop, and a WebP poster in both sizes. All video runs at 60 fps. The index loads posters first. Pressing play opens the full film with sound. The two supplemental Chess videos live under `public/projects/chess-tile-cnn`.
+Each project has a full 1920 × 1080 H.264 movie with stereo AAC, a silent 768 × 432 hover loop, and a WebP poster in both sizes. All video runs at 60 fps. The index loads posters first. Pressing play opens the full film with sound. The Chess page has two players. The full walkthrough includes board detection and Stockfish analysis. The comparison plays separately from `public/projects/chess-tile-cnn/comparison.mp4`.
 
-The edits combine application captures, animated interactions, macOS wallpapers, and original instrumental music. The cursor paths and zooms are timed for the films. Examples that use sample inputs are identified in the footage or its caption.
+The edits combine application captures, timed interactions and macOS wallpapers. Focus uses an excerpt of MF DOOM’s [“Lavender Buds”](https://mfdoom.bandcamp.com/album/metal-fingers-presents-special-herbs-vol-5-6) from the owner’s media library. Confirm music and artwork permissions before publishing. The other films use original instrumental music. The Chess, Focus and Calendar players include chapter links.
 
 | Project | Material in the film |
 | --- | --- |
-| Focus | Native macOS views with a sample blocklist, timer, music controls and weekly history. The capture does not start a live block. |
-| Chess Engine & BetterTile | The Opera Game in the review UI, a board screenshot passed through BetterTile and Stockfish, and a replay of four scans from the historical benchmark at one-fifth speed. |
+| Focus | A sample session pairs a captured Reddit connection error with the native Messages shield and alert. The song starts at 0:00 and pauses for one second at 0:24. The volume slider moves from 65% to 22%, then to 70%. Option–↑ raises it to 75%. Playback jumps to 1:47 and back to 0:10 when the slider is released. The shortcut cues use the app’s defaults. The timer and weekly history use demo data. No live block was started. |
+| Chess Engine & BetterTile | The Opera Game has original sounds for moves, captures, checks and mate. The CNN sequence shows feature maps and scores from BetterTile’s ONNX model for the rook on d7. A second film replays four paired scans from the historical BetterTile 0.2.0 and Fenshot 0.1.6 benchmark at one-fifth speed. |
 | Wrapped | The Go report template with synthetic messages. No Messages database is used. |
 | Seva Eats | Guest and volunteer app captures with example requests, plus the request form rendered from the web project. |
 | GQ Atlas | The project's UI and map renderer with a Toronto temperature series and a rotating precipitation globe. |
-| GFSS Calendar | The calendar's built-in sample clubs and events for April 2026. |
+| GFSS Calendar | The student calendar and admin portal use sample clubs and events. An isolated API fixture saves Code Jam on April 14, 21 and 28, 2026 for the return to the month view. No live accounts or records were used. |
 | GQ Planets | The project’s sample CSV, model checkpoint and evaluation charts. |
 | Sitemaker | A sample résumé with a staged parser response. The theme editor and exported HTML come from the app. |
 | 67 detector | The OpenCV drawing program with simulated hand landmarks fed into the drawing logic, independent of the webcam and detection model. The exhibition photos remain on the page. |
@@ -44,7 +44,7 @@ The edits combine application captures, animated interactions, macOS wallpapers,
 | Spy | The app’s iOS captures, with turn changes and private cards animated for the walkthrough. |
 | MiWay | A recorded transit snapshot shown in the route leaderboard and map. |
 
-After replacing an export, run `node scripts/check-project-demos.mjs` with Node 24 and `ffprobe` on the path. It checks the media dimensions, stream formats, audio length, presentation timestamps and fast-start layout against the project list.
+After replacing an export, run `node scripts/check-project-demos.mjs` with Node 24 and `ffprobe` on the path. It checks the media dimensions, stream formats, audio length, chapter times, presentation timestamps and fast-start layout against the project list.
 
 ## Original image provenance
 

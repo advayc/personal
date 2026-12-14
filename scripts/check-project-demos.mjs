@@ -62,6 +62,15 @@ function checkVideo(file, duration) {
 const demos = projects.filter((project) => project.demo);
 let frames = 0;
 for (const { slug, demo } of demos) {
+  if (demo.chapters) {
+    assert.equal(demo.chapters[0]?.time, 0, slug + " chapters must start at zero");
+    let previous = -1;
+    for (const { time, label } of demo.chapters) {
+      assert.ok(time > previous && time < demo.duration, slug + " has an invalid chapter time");
+      assert.ok(label.trim(), slug + " has an empty chapter label");
+      previous = time;
+    }
+  }
   frames += checkVideo(slug + "-demo.mp4", demo.duration);
   frames += checkVideo(slug + "-preview.mp4");
   checkPoster(slug + "-poster.webp", fullSize);
@@ -69,8 +78,6 @@ for (const { slug, demo } of demos) {
 }
 
 const chess = "chess-tile-cnn/";
-frames += checkVideo(chess + "scan-demo.mp4", 16.8);
 frames += checkVideo(chess + "comparison.mp4", 26.4);
-checkPoster(chess + "scan-poster.webp", fullSize);
 checkPoster(chess + "comparison-poster.webp", fullSize);
-console.log(`Checked ${demos.length + 2} demos, ${demos.length} silent previews, all posters and ${frames} frames.`);
+console.log(`Checked ${demos.length + 1} demos, ${demos.length} silent previews, all posters and ${frames} frames.`);

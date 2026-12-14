@@ -151,6 +151,49 @@
   text-decoration: underline;
 }
 
+.description:has(.chapters) {
+  padding-block: 2px;
+  container-type: inline-size;
+}
+
+.chapters {
+  display: flex;
+  gap: 0 24px;
+}
+
+.chapters button {
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 6px 0;
+  font: inherit;
+  text-align: left;
+}
+
+.chapters button span {
+  margin-right: 3px;
+  color: #989898;
+  font-variant-numeric: tabular-nums;
+}
+
+.chapters button:hover,
+.chapters button[aria-current] {
+  color: white;
+}
+
+.chapters button[aria-current] span {
+  color: #ffa183;
+}
+
+@container (max-width: 650px) {
+  .chapters {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 0 10px;
+  }
+}
+
 @media (max-height: 540px) and (orientation: landscape) {
   .dialog {
     width: min(100vw, calc(100dvh * 16 / 9));

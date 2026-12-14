@@ -1,6 +1,8 @@
 export type ProjectDemo = {
   duration: number;
   caption: string;
+  revision?: number;
+  chapters?: { time: number; label: string }[];
 };
 
 export type Project = {
@@ -35,8 +37,15 @@ export const projects: Project[] = [
     summary: "Analyze positions, review games, and read chessboard screenshots with a custom neural network.",
     description: [],
     demo: {
-      duration: 24,
-      caption: "the Opera Game, from PGN import to Morphy’s queen sacrifice and checkmate",
+      duration: 55.2,
+      revision: 3,
+      caption: "Follow Morphy’s queen sacrifice, see how the CNN recognizes a rook on d7, and check the position with Stockfish.",
+      chapters: [
+        { time: 0, label: "Game review" },
+        { time: 24, label: "Board detection" },
+        { time: 32.4, label: "Inside the CNN" },
+        { time: 46.2, label: "Stockfish" },
+      ],
     },
     stack: "PyTorch · ONNX · WebAssembly · TypeScript",
     url: "https://chess.advay.ca/",
@@ -46,6 +55,30 @@ export const projects: Project[] = [
       { label: "classifier npm package", href: "https://www.npmjs.com/package/@advayc/chess-tile-cnn" },
       { label: "model on Hugging Face", href: "https://huggingface.co/advaycc/bettertile-chess-classifier" },
     ],
+  },
+  {
+    slug: "focus",
+    year: "2026",
+    title: "Focus",
+    summary: "a study timer that blocks sites and apps, with Spotify beside the countdown.",
+    description: [
+      "Focus blocks the websites and apps you list for a timed session, then keeps the history on this Mac. In Focus Mode, you can place Spotify beside the countdown and use keyboard shortcuts to control the music and timer. Statistics shows your sessions by week, month, or group. You can export a date range to Apple Calendar.",
+    ],
+    demo: {
+      duration: 45,
+      revision: 4,
+      caption: "Block Reddit and Messages, then adjust the volume and scrub through “Lavender Buds” without leaving Focus.",
+      chapters: [
+        { time: 0, label: "Blocklist" },
+        { time: 12, label: "Website block" },
+        { time: 17.6, label: "App block" },
+        { time: 22.8, label: "Music controls" },
+      ],
+    },
+    stack: "Swift · SwiftUI · Rust · Raycast",
+    url: "/focus.html",
+    urlLabel: "Focus website",
+    github: "https://github.com/advayc/focus",
   },
   {
     slug: "wrapped",
@@ -61,23 +94,6 @@ export const projects: Project[] = [
     },
     stack: "Go · local web interface",
     github: "https://github.com/advayc/wrapped",
-  },
-  {
-    slug: "focus",
-    year: "2026",
-    title: "Focus",
-    summary: "a study timer that blocks sites and apps, with Spotify beside the countdown.",
-    description: [
-      "Focus blocks the websites and apps you list for a timed session, then keeps the history on this Mac. Focus Mode puts a large countdown ring on screen and the current Spotify track underneath, with play, pause, skip, seek, lyrics, and the queue. Statistics keeps the week and month on this Mac, and a date range can go to Apple Calendar.",
-    ],
-    demo: {
-      duration: 24,
-      caption: "add a website to the blocklist, start a session, control Spotify, and review a sample week",
-    },
-    stack: "Swift · SwiftUI · Rust · Raycast",
-    url: "/focus.html",
-    urlLabel: "Focus website",
-    github: "https://github.com/advayc/focus",
   },
   {
     slug: "seva-eats",
@@ -136,8 +152,15 @@ export const projects: Project[] = [
       "I built it in late 2025 after seeing students miss meetings and clubs struggle to plan around each other. My school used it, and it reached more than 1,000 monthly active users.",
     ],
     demo: {
-      duration: 16.8,
-      caption: "filter a sample calendar, open an Art Guild meeting, and switch to the week view",
+      duration: 38.4,
+      revision: 3,
+      caption: "Browse a sample school calendar, then schedule three Code Jam meetings in the admin portal.",
+      chapters: [
+        { time: 0, label: "Club meetings" },
+        { time: 9.6, label: "Week view" },
+        { time: 16.8, label: "Admin portal" },
+        { time: 32.4, label: "Published event" },
+      ],
     },
     stack: "Next.js · TypeScript",
     url: "https://clubs.advay.ca/",

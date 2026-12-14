@@ -12,13 +12,6 @@ export default function ChessCaseStudy() {
         <p>Before Stockfish can search, the image has to become a position. BetterTile’s board finder searches the grayscale image for an 8 × 8 grid; a browser worker samples it into 64 tiles. BetterTile scores every tile in a single batch as empty or one of 12 piece and color combinations.</p>
         <p>The app shows detection boxes and flags uncertain squares for review. The finder checks small shifts of the grid and lowers confidence when a square’s label changes. Pawn direction helps infer orientation; without pawns, White remains at the bottom. The player confirms the position before analysis.</p>
       </section>
-      <DemoPlayer
-        title="BetterTile board detection"
-        src={root + "/scan-demo.mp4"}
-        poster={root + "/scan-poster.webp"}
-        duration={16.8}
-        caption="Drop in a board screenshot, inspect the rook on d7, and see Stockfish’s suggested move."
-      />
       <figure className="project-demo">
         <ProjectImage
           src={`${root}/pipeline.png`}
@@ -52,8 +45,8 @@ export default function ChessCaseStudy() {
       </section>
       <DemoPlayer
         title="BetterTile and Fenshot"
-        src={root + "/comparison.mp4?v=2"}
-        poster={root + "/comparison-poster.webp"}
+        src={root + "/comparison.mp4?v=3"}
+        poster={root + "/comparison-poster.webp?v=3"}
         duration={26.4}
         caption="Four historical scans replay at one-fifth speed. Each clock stops at its recorded time."
       />
