@@ -66,8 +66,8 @@ export const projects: Project[] = [
     ],
     demo: {
       duration: 45,
-      revision: 4,
-      caption: "Block Reddit and Messages, then adjust the volume and scrub through “Lavender Buds” without leaving Focus.",
+      revision: 5,
+      caption: "Block Reddit and Messages, then adjust the volume and scrub through Madvillain’s “All Caps” without leaving Focus.",
       chapters: [
         { time: 0, label: "Blocklist" },
         { time: 12, label: "Website block" },
