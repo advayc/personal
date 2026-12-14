@@ -13,8 +13,8 @@ function readText(value: unknown, decode = false) {
 function readCoordinate(value: unknown, limit: number) {
   if (typeof value !== "string" || !/^-?\d{1,3}(?:\.\d+)?$/.test(value)) return null;
   const coordinate = Number(value);
-  // The dashboard only needs a coarse capture-time reference.
-  return Math.abs(coordinate) <= limit ? Math.round(coordinate * 10) / 10 : null;
+  // Preserve the provider’s city estimate without adding digits beyond the header precision.
+  return Math.abs(coordinate) <= limit ? Math.round(coordinate * 10_000) / 10_000 : null;
 }
 
 export function captureLocation(header: HeaderReader, fromVercel: boolean) {

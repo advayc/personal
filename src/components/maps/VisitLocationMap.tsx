@@ -1,166 +1,182 @@
-import { useRef, useState } from "react";
-import { FiMinus, FiPlus, FiRotateCcw } from "react-icons/fi";
-import type { IpLookupResult } from "@/lib/visits/ipLookup";
-import styles from "@/styles/visits.module.css";
-import countries from "./countries.json";
-import referenceCities from "./referenceCities.json";
+import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
+import { FiMaximize2, FiMinus, FiPlus, FiRotateCcw, FiX } from "react-icons/fi";
+import type { IpLocation } from "@/lib/visits/ipLookup";
+import { cityLabels, useAtlas, type TileData } from "./atlas";
+import {
+  centeredView, EXTENT, GRID, limitView, MAX_SCALE, project, radiusPath, scaleBar, screenPoint, visibleTiles, zoom,
+  type Point, type Size, type View,
+} from "./mapGeometry";
+import styles from "@/styles/visitMap.module.css";
 
-type Location = Pick<NonNullable<IpLookupResult["location"]>, "city" | "country" | "coordinates"> & {
-  region: string | null;
-  accuracyRadiusKm: number | null;
-};
-type View = { x: number; y: number; scale: number };
-const MAX_ZOOM = 48;
-const EARTH_RADIUS_KM = 6371;
-const RAD = Math.PI / 180;
-
-// Natural Earth v5.1.2, 1:110m admin-0 countries, projected as longitude and negative latitude.
-const boundaries = Object.entries(countries);
-const countryViews = new Map(boundaries);
-const grid = "M-180 0H180 M-180 -30H180 M-180 30H180 M-180 -60H180 M-180 60H180 M0 -90V90 M-60 -90V90 M60 -90V90 M-120 -90V90 M120 -90V90";
+type Location = Pick<IpLocation, "city" | "country" | "coordinates" | "region" | "accuracyRadiusKm">;
+type Props = { location: Location; source: string };
 const names = new Intl.DisplayNames("en", { type: "region" });
 
-function radiusOutline({ latitude, longitude }: NonNullable<Location["coordinates"]>, km: number) {
-  const latitudeRad = latitude * RAD;
-  const distance = Math.min(Math.PI, km / EARTH_RADIUS_KM);
-  const points: [number, number][] = [];
-  let previousX = longitude;
-  for (let step = 0; step <= 72; step++) {
-    const bearing = step * Math.PI / 36;
-    const nextLat = Math.asin(Math.max(-1, Math.min(1,
-      Math.sin(latitudeRad) * Math.cos(distance) + Math.cos(latitudeRad) * Math.sin(distance) * Math.cos(bearing),
-    )));
-    const rawX = longitude + Math.atan2(
-      Math.sin(bearing) * Math.sin(distance) * Math.cos(latitudeRad),
-      Math.cos(distance) - Math.sin(latitudeRad) * Math.sin(nextLat),
-    ) / RAD;
-    const x = rawX + 360 * Math.round((previousX - rawX) / 360);
-    points.push([x, -nextLat / RAD]);
-    previousX = x;
-  }
-  const firstX = points[0][0];
-  if (Math.abs(previousX - firstX) > 180) {
-    const poleY = latitude >= 0 ? -90 : 90;
-    points.push([previousX, poleY], [firstX, poleY]);
-  }
-  return "M" + points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join("L") + "Z";
-}
+const Geography = memo(function Geography({ data, country, roads }: { data: TileData; country: string; roads: boolean }) {
+  if (data.countries) return data.countries.map(([code, d], index) => (
+    <path key={index} d={d} className={code === country ? styles.selected : styles.country} />
+  ));
+  return (
+    <>
+      {data.land && <path className={styles.land} d={data.land} />}
+      {data.rivers && <path className={styles.river} d={data.rivers} />}
+      {data.lakes && <path className={styles.lake} d={data.lakes} />}
+      {roads && data.roads && <path className={styles.road} d={data.roads} />}
+      {data.highways && <path className={styles.highway} d={data.highways} />}
+      {data.states && <path className={styles.state} d={data.states} />}
+      {data.borders && <path className={styles.border} d={data.borders} />}
+    </>
+  );
+});
 
-function nearbyCities(view: View, location: Location) {
-  const width = 360 / view.scale;
-  const height = 180 / view.scale;
-  const labels: typeof referenceCities = [];
-  if (view.scale < 4) return labels;
-  const marker = location.coordinates;
-  for (const city of referenceCities) {
-    if (Math.abs(city.longitude - view.x) > width * .40 || Math.abs(-city.latitude - view.y) > height * .4) continue;
-    if (marker && Math.abs(city.longitude - marker.longitude) < width * .13 && Math.abs(city.latitude - marker.latitude) < height * .12) continue;
-    if (labels.some((other) => Math.abs(city.longitude - other.longitude) < width * .18 && Math.abs(city.latitude - other.latitude) < height * .10)) continue;
-    labels.push(city);
-    if (labels.length === 7) break;
-  }
-  return labels;
-}
-
-function clampView({ x, y, scale }: View) {
-  const dx = 180 / scale;
-  const dy = 90 / scale;
-  return {
-    x: Math.max(-180 + dx, Math.min(x, 180 - dx)),
-    y: Math.max(-90 + dy, Math.min(y, 90 - dy)),
-    scale,
-  };
-}
-
-export default function VisitLocationMap({ location, source }: { location: Location; source: string }) {
-  const { city, region, country, coordinates, accuracyRadiusKm } = location;
-  const countryName = names.of(country) ?? country;
-  const countryView = countryViews.get(country);
-  const label = [...new Set([city, region, countryName].filter(Boolean))].join(", ");
-  const scale = accuracyRadiusKm && coordinates
-    ? Math.max(2, Math.min(24, 6600 * Math.cos(coordinates.latitude * RAD) / accuracyRadiusKm))
-    : 10;
-  const initial = clampView(coordinates
-    ? { x: coordinates.longitude, y: -coordinates.latitude, scale }
-    : { x: 0, y: 0, scale: 1 });
-  const [view, setView] = useState(initial);
-  const drag = useRef<{ id: number; startX: number; startY: number; view: View; units: number } | null>(null);
-  const width = 360 / view.scale;
-  const height = 180 / view.scale;
-  const radius = coordinates && accuracyRadiusKm ? radiusOutline(coordinates, accuracyRadiusKm) : null;
-
-  function zoom(factor: number) {
-    setView((current) => {
-      const scale = Math.max(1, Math.min(MAX_ZOOM, current.scale * factor));
-      if (current.scale === 1 && coordinates) return clampView({ x: coordinates.longitude, y: -coordinates.latitude, scale });
-      if (current.scale === 1 && countryView) return clampView({ x: countryView.x, y: countryView.y, scale });
-      return clampView({ ...current, scale });
+function useSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<Size>({ width: 480, height: 320 });
+  useEffect(() => {
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      if (contentRect.width && contentRect.height) setSize({ width: contentRect.width, height: contentRect.height });
     });
+    if (ref.current) observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, size };
+}
+
+function MapContent({ location, source, expanded, toggle }: Props & { expanded: boolean; toggle: () => void }) {
+  const { city, region, country, coordinates, accuracyRadiusKm } = location;
+  const label = [...new Set([city, region, names.of(country) ?? country].filter(Boolean))].join(", ");
+  const { ref, size } = useSize();
+  const [position, setPosition] = useState<View | null>(null);
+  const drag = useRef<{ id: number; start: Point; view: View } | null>(null);
+  const center = coordinates ? project(coordinates) : null;
+  const world = limitView({ x: .5, y: .43, scale: 0 }, size);
+  const initial = center ? centeredView(center, size, accuracyRadiusKm ? Math.max(32, accuracyRadiusKm * 3) : 100) : world;
+  const view = position ? limitView(position, size) : initial;
+  const overview = view.scale < 6400;
+  const visible = visibleTiles(view, size, overview ? 1 : GRID);
+  const { tiles, loading, failed, retry } = useAtlas(visible, overview);
+  const marker = center && screenPoint(center, view, size);
+  const cities = cityLabels(tiles, size, marker, overview);
+  const radius = coordinates && accuracyRadiusKm ? radiusPath(coordinates, accuracyRadiusKm, view, size) : null;
+  const bar = scaleBar(view);
+  const boundary = tiles[0]?.data.countries?.find(([code]) => code === country);
+  const canPan = view.scale > world.scale || size.width !== size.height;
+
+  function changeZoom(factor: number, anchor?: Point) {
+    const start = !position && !center && boundary && factor > 1 && !anchor
+      ? { ...view, x: boundary[2], y: boundary[3] } : view;
+    setPosition(zoom(start, size, factor, anchor));
+  }
+
+  function pan(event: PointerEvent<SVGSVGElement>) {
+    const moving = drag.current;
+    if (!moving || moving.id !== event.pointerId) return;
+    setPosition(limitView({
+      ...moving.view,
+      x: moving.view.x - (event.clientX - moving.start.x) / moving.view.scale,
+      y: moving.view.y - (event.clientY - moving.start.y) / moving.view.scale,
+    }, size));
   }
 
   return (
-    <figure className={styles.locationMap}>
+    <figure className={styles.map}>
       <figcaption>
-        <strong>{label}</strong>
-        <span>{coordinates ? (accuracyRadiusKm ? `${accuracyRadiusKm.toLocaleString("en-CA")} km estimated radius` : "Approximate point · radius unavailable") : "Country outline"} · {source}</span>
+        <div>
+          <strong>{label}</strong>
+          <span>{coordinates ? (accuracyRadiusKm ? `${accuracyRadiusKm.toLocaleString("en-CA")} km estimated radius` : "City estimate · radius unavailable") : "Country only"} · {source}</span>
+        </div>
+        <button type="button" aria-label={expanded ? "Close enlarged map" : "Enlarge map"} onClick={toggle}>
+          {expanded ? <FiX aria-hidden /> : <FiMaximize2 aria-hidden />}
+        </button>
       </figcaption>
-      <div className={styles.mapViewport}>
+      <div className={styles.viewport} ref={ref}>
         <svg
-          className={view.scale > 1 ? `${styles.mapCanvas} ${styles.mapPannable}` : styles.mapCanvas}
-          viewBox={`${view.x - width / 2} ${view.y - height / 2} ${width} ${height}`}
+          className={styles.canvas}
+          viewBox={`0 0 ${size.width} ${size.height}`}
           role="img"
-          aria-label={`Map of the estimated IP location in ${label}. Use arrow keys to pan.`}
+          aria-label={`Estimated network location in ${label}. Use arrow keys to pan, plus and minus to zoom, and Home to reset.`}
           tabIndex={0}
           onKeyDown={(event) => {
             const offsets: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
             const offset = offsets[event.key];
-            if (!offset) return;
+            if (offset) setPosition(limitView({ ...view, x: view.x + offset[0] * size.width / view.scale / 6, y: view.y + offset[1] * size.height / view.scale / 6 }, size));
+            else if (event.key === "+" || event.key === "=") changeZoom(2);
+            else if (event.key === "-") changeZoom(.5);
+            else if (event.key === "Home") setPosition(null);
+            else return;
             event.preventDefault();
-            setView((current) => clampView({ ...current, x: current.x + offset[0] * width / 8, y: current.y + offset[1] * height / 8 }));
           }}
           onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0 || view.scale === 1) return;
+            if (!event.isPrimary || event.button !== 0 || !canPan) return;
             event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, view, units: width / event.currentTarget.getBoundingClientRect().width };
+            drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view };
           }}
-          onPointerMove={(event) => {
-            const start = drag.current;
-            if (!start || start.id !== event.pointerId) return;
-            setView(clampView({
-              ...start.view,
-              x: start.view.x - (event.clientX - start.startX) * start.units,
-              y: start.view.y - (event.clientY - start.startY) * start.units,
-            }));
-          }}
+          onPointerMove={pan}
           onLostPointerCapture={() => { drag.current = null; }}
+          onDoubleClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            changeZoom(2, { x: event.clientX - box.left - size.width / 2, y: event.clientY - box.top - size.height / 2 });
+          }}
         >
-          <path className={styles.mapGrid} d={grid} />
-          {boundaries.map(([code, { path }]) => (
-            <path key={code} className={code === country ? styles.mapCountryActive : styles.mapCountry} d={path} />
+          {tiles.map(({ key, x, y, side, data }) => (
+            <svg key={key} x={x} y={y} width={side + .3} height={side + .3} overflow="hidden">
+              <g transform={`scale(${side / (overview ? 16384 : EXTENT)})`}>
+                <Geography data={data} country={country} roads={view.scale >= 23_000} />
+              </g>
+            </svg>
           ))}
-          {radius && [-360, 0, 360].map((offset) => (
-            <path key={offset} d={radius} transform={`translate(${offset} 0)`} className={styles.mapAccuracy} />
-          ))}
-          {nearbyCities(view, location).map((city) => (
-            <g key={`${city.name}:${city.longitude}`} aria-hidden="true" transform={`translate(${city.longitude} ${-city.latitude}) scale(${1 / view.scale})`}>
-              <circle className={styles.mapCity} r="1.2" />
-              <text className={styles.mapCityLabel} x="3" y="1.65">{city.name}</text>
+          {radius && [-view.scale, 0, view.scale].map((x) => <path key={x} transform={`translate(${x} 0)`} className={styles.accuracy} d={radius} />)}
+          {cities.map(({ x, y, name, rank, offset }) => (
+            <g key={`${name}-${x}-${y}`} className={styles.city} transform={`translate(${x} ${y})`} data-major={rank >= 55}>
+              <circle r={rank >= 55 ? 2.8 : 2} />
+              <text x={offset} y={4}>{name}</text>
             </g>
           ))}
-          {coordinates && (
-            <g transform={`translate(${coordinates.longitude} ${-coordinates.latitude}) scale(${1 / view.scale})`}>
-              <circle className={styles.mapMarker} r="3.2" />
-              <path className={styles.mapReticle} d="M-7 0h2.2 M4.8 0H7 M0-7v2.2 M0 4.8V7" />
+          {marker && (
+            <g className={styles.marker} transform={`translate(${marker.x} ${marker.y})`}>
+              <circle r="12" opacity=".2" /><circle r="6" />
             </g>
           )}
         </svg>
-        <div className={styles.mapControls} aria-label="Map controls" role="group">
-          <button type="button" aria-label="Zoom in" onClick={() => zoom(1.6)} disabled={view.scale >= MAX_ZOOM}><FiPlus aria-hidden /></button>
-          <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.6)} disabled={view.scale <= 1}><FiMinus aria-hidden /></button>
-          <button type="button" aria-label="Reset map view" onClick={() => setView(initial)}><FiRotateCcw aria-hidden /></button>
+        {(loading || failed) && <div className={styles.status} role="status">
+          {loading ? "Loading map…" : <button type="button" onClick={retry}>Map unavailable · retry</button>}
+        </div>}
+        <div className={styles.scale}><span>{bar.label}</span><i style={{ width: bar.pixels }} /></div>
+        <div className={styles.controls} role="group" aria-label="Map controls">
+          <button type="button" aria-label="Zoom out" onClick={() => changeZoom(.5)} disabled={view.scale <= world.scale}><FiMinus aria-hidden /></button>
+          <button type="button" aria-label="Zoom in" onClick={() => changeZoom(2)} disabled={view.scale >= MAX_SCALE}><FiPlus aria-hidden /></button>
+          <button type="button" aria-label="Reset map view" onClick={() => setPosition(null)}><FiRotateCcw aria-hidden /></button>
         </div>
       </div>
-      <small>{!coordinates && !countryView ? "Country outline unavailable at this map scale. " : ""}Natural Earth boundaries and reference cities</small>
+      {coordinates && center && <div className={styles.shortcuts}>
+        <div role="group" aria-label="Map extent">
+          <button type="button" onClick={() => setPosition(centeredView(center, size, 32))}>city</button>
+          <button type="button" onClick={() => setPosition(centeredView(center, size, 540))}>region</button>
+          <button type="button" onClick={() => setPosition({ ...world, x: center.x })}>world</button>
+        </div>
+        <code title="Coordinates supplied by the IP location provider">{coordinates.latitude}°, {coordinates.longitude}°</code>
+      </div>}
+      <small>
+        {!coordinates && overview && !loading && !boundary && "No country outline available. "}
+        <a href="https://www.naturalearthdata.com/" rel="noreferrer">Natural Earth</a> · cities from <a href="https://www.geonames.org/" rel="noreferrer">GeoNames</a>
+        {" "}(<a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>)
+      </small>
     </figure>
+  );
+}
+
+export default function VisitLocationMap(props: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <MapContent {...props} expanded={false} toggle={() => {
+        dialog.current?.showModal();
+        setOpen(true);
+      }} />
+      <dialog className={styles.dialog} ref={dialog} aria-label="Enlarged IP location map" onClose={() => setOpen(false)}>
+        {open && <MapContent {...props} expanded toggle={() => dialog.current?.close()} />}
+      </dialog>
+    </>
   );
 }

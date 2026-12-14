@@ -29,10 +29,10 @@
     .download:hover { background: #102f60; }
     small { color: var(--muted); }
     figure { margin: 0; }
-    video a { color: white; }
-    video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #24375e url(wallpaper.webp) center/cover; border-radius: 12px; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #24375e; border-radius: 12px; }
     figcaption { color: var(--muted); font-size: .875rem; margin-top: 8px; }
     .install { display: grid; grid-template-columns: minmax(165px, 1fr) 2fr; gap: 24px; padding-block: 56px 36px; }
+    .install > div { min-width: 0; }
     ol { margin: 0; padding-left: 1.25em; }
     li + li { margin-top: .45em; }
     .install p { color: var(--muted); margin: 14px 0 0; font-size: .9rem; max-width: 59ch; }
@@ -59,11 +59,11 @@
       </div>
     </section>
     <figure>
-      <video controls muted loop playsinline preload="none" poster="/focus-assets/poster.jpg" aria-label="Focus app walkthrough">
-        <source src="/projects/focus-demo.mp4" type="video/mp4">
-        Your browser does not support embedded video.
+      <video controls playsinline preload="none" poster="/projects/focus-poster.webp?v=5" aria-label="Focus app walkthrough">
+        <source src="/projects/focus-demo.mp4?v=5" type="video/mp4">
+        <a href="/projects/focus-demo.mp4?v=5">Watch the Focus demo</a>
       </video>
-      <figcaption>See a session start and finish, Lavender Buds in Spotify, a website block in Chrome, and the Pomodoro timer.</figcaption>
+      <figcaption>Watch Focus block Reddit and Messages, then pause, adjust the volume and skip through Madvillain’s “All Caps” in the Spotify player.</figcaption>
     </figure>
     <section class="install" id="install" aria-labelledby="install-heading">
       <h2 id="install-heading">Install Focus</h2>
@@ -78,15 +78,5 @@
     </section>
   </main>
   <footer class="shell"><span>Focus is open source.</span><a href="https://github.com/advayc/focus/releases">Releases</a></footer>
-  <script>
-    const demo = document.querySelector("video");
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    function updatePlayback() {
-      if (motion.matches) demo.pause();
-      else demo.play().catch(() => {});
-    }
-    motion.addEventListener("change", updatePlayback);
-    updatePlayback();
-  </script>
 </body>
 </html>

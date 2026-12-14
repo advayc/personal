@@ -52,7 +52,7 @@ const geoHeaders = {
 };
 assert.deepEqual(captureLocation((key) => geoHeaders[key], true), {
   city: "Montréal", country: "CA", region: "QC", captureTimeZone: "America/Toronto",
-  captureCoordinates: { latitude: 45.5, longitude: -73.6 },
+  captureCoordinates: { latitude: 45.5019, longitude: -73.5674 },
 });
 assert.equal(captureLocation((key) => geoHeaders[key], false).captureCoordinates, null);
 assert.equal(captureLocation((key) => key.endsWith("-latitude") ? "nan" : geoHeaders[key], true).captureCoordinates, null);

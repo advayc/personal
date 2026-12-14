@@ -1,4 +1,4 @@
-import type { Visit } from "./shared";
+import { jobBoardSlug, type Visit } from "./shared.ts";
 
 // Snapshot of https://www.google.com/supported_domains, excluding the leading '.google.'.
 const GOOGLE_DOMAINS = new Set(`
@@ -64,6 +64,7 @@ const SOURCES: [DomainRule, string, string][] = [
   [/(^|\.)greenhouse\.io$/, "greenhouse", "greenhouse"],
   [/(^|\.)lever\.co$/, "lever", "lever"],
   [/(^|\.)ashbyhq\.com$/, "ashby", "ashby"],
+  [/(^|\.)smartrecruiters\.com$/, "smartrecruiters", "SmartRecruiters"],
   [/(^|\.)(myworkdayjobs\.com|myworkday\.com|workday\.com)$/, "workday", "workday"],
   [/(^|\.)greenhouse-mail\.io$/, "greenhouse", "greenhouse"],
   [/(^|\.)(wellfound\.com|angel\.co)$/, "wellfound", "wellfound"],
@@ -187,6 +188,21 @@ export function sourceOf(visit: Visit): Attribution {
   }
   const app = reportedApp(visit.agent);
   if (app) return { key: app.key, label: app.label + " (in-app browser)", evidence: "app" };
-  if (visit.clickMarker || visit.utmMedium) return { key: "other", label: "tagged link (source unknown)", evidence: "link" };
+  if (visit.clickMarker || visit.utmMedium || visit.utmCampaign) return { key: "unknown", label: "tagged link (source unknown)", evidence: "link" };
   return { key: "unknown", label: "unknown source", evidence: "missing" };
+}
+
+// A board tenant or company profile identifies the referring page, never the visitor's employer.
+export function referringOrganization(visit: Visit) {
+  const { referrer: host, referrerPath: path } = visit;
+  if (!host || visit.internal) return null;
+  const board = jobBoardSlug(host, path ?? "");
+  if (board) return { label: board, via: "Job board" };
+  const workday = /^([a-z][a-z0-9-]{0,59})\.wd\d+\.myworkdayjobs\.com$/.exec(host);
+  if (workday && workday[1] !== "www") return { label: workday[1], via: "Workday tenant" };
+  if (/(^|\.)linkedin\.com$/.test(host)) {
+    const company = /^\/company\/([\w-]{1,80})\/?$/.exec(path ?? "");
+    if (company) return { label: company[1], via: "LinkedIn company page" };
+  }
+  return null;
 }

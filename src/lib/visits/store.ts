@@ -1,5 +1,5 @@
 import { createClient } from "@redis/client";
-import { trafficGroup, trafficOf } from "./traffic";
+import { trafficGroup, trafficOf } from "./traffic.ts";
 import type { Visit } from "./shared";
 
 const NAMESPACE = "portfolio:visits:v1";
@@ -111,6 +111,27 @@ export async function readVisits() {
     ["ZREVRANGEBYSCORE", key, "+inf", cutoff],
     { abortSignal: AbortSignal.timeout(2_000) },
   )));
-  return results.flat().map((value) => JSON.parse(value) as Visit)
+  return results.flatMap(parseRecords)
     .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
+}
+
+function parseRecords(values: string[]) {
+  const records: Visit[] = [];
+  for (const value of values) {
+    try {
+      const visit = JSON.parse(value) as Visit;
+      if (typeof visit?.id === "string" && typeof visit.path === "string" && Number.isSafeInteger(visit.at)) records.push(visit);
+    } catch { /* One invalid historical row should not take down the dashboard. */ }
+  }
+  return records;
+}
+
+/** Resolve a single retained event, including ties at the same millisecond, without scanning the whole log. */
+export async function readVisitIp(id: string, at: number) {
+  if (!Number.isSafeInteger(at) || at < Date.now() - WINDOW_MS || at > Date.now()) return null;
+  const db = await redis();
+  const groups = await Promise.all(Object.values(STREAMS).map(({ key }) => db.sendCommand<string[]>(
+    ["ZRANGEBYSCORE", key, String(at), String(at)], { abortSignal: AbortSignal.timeout(2_000) },
+  )));
+  return groups.flatMap(parseRecords).find((visit) => visit.id === id && visit.at === at)?.ip ?? null;
 }

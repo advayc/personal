@@ -1,4 +1,5 @@
 import ProjectImage from "@/components/ProjectImage";
+import ProjectVideo from "@/components/ProjectVideo";
 import Link from "next/link";
 import { FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
@@ -34,13 +35,13 @@ export default function Projects() {
                   <FiArrowRight />
                 </span>
               </Link>
-              {thumbnail && (
+              {project.demo ? (
+                <ProjectVideo project={project} thumbnail priority={index === 0} />
+              ) : thumbnail && (
                 <ProjectImage
                   className="project-thumbnail"
                   priority={index === 0}
-                  animated={!project.thumbnail && project.animated}
                   src={thumbnail}
-                  lightboxSrc={project.thumbnailPreview}
                   alt={project.thumbnailAlt || project.imageAlt || project.title}
                   width={project.thumbnailWidth || project.imageWidth || 640}
                   height={project.thumbnailHeight || project.imageHeight || 400}

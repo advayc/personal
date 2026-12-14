@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { sameOrigin } from "./visits/adminAuth";
+import { adminSecret, hasAdminSession, sameOrigin } from "./visits/adminAuth";
 import { reportedAutomation } from "./visits/requestTraffic";
 
 function isCounterFetch(req: NextApiRequest) {
@@ -12,6 +12,8 @@ function isCounterFetch(req: NextApiRequest) {
 }
 
 function skipCounterHit(req: NextApiRequest) {
+  const secret = adminSecret();
+  if (secret && hasAdminSession(req.cookies, secret)) return true;
   const headers = req.headers;
   const agent = headers["user-agent"];
   const purpose = [headers["sec-purpose"], headers.purpose].join(" ");

@@ -1,3 +1,10 @@
+export type ProjectDemo = {
+  duration: number;
+  caption: string;
+  revision?: number;
+  chapters?: { time: number; label: string }[];
+};
+
 export type Project = {
   slug: string;
   title: string;
@@ -5,12 +12,11 @@ export type Project = {
   year: string;
   gallery?: { src: string; alt: string; caption: string; width?: number; height?: number }[];
   imageCaption?: string;
-  animated?: boolean;
+  demo?: ProjectDemo;
   description: string[];
   image?: string;
   thumbnail?: string;
   thumbnailAlt?: string;
-  thumbnailPreview?: string;
   imageAlt?: string;
   stack: string;
   url?: string;
@@ -30,11 +36,17 @@ export const projects: Project[] = [
     title: "Chess Engine & BetterTile",
     summary: "Analyze positions, review games, and read chessboard screenshots with a custom neural network.",
     description: [],
-    thumbnail: "/projects/chess-tile-cnn/game-review.png",
-    thumbnailPreview: "/projects/chess-tile-cnn/game-review.gif",
-    thumbnailWidth: 640,
-    thumbnailHeight: 500,
-    thumbnailAlt: "Chess Engine reviews the Opera Game, showing the board, move classifications, and Stockfish lines",
+    demo: {
+      duration: 55.2,
+      revision: 3,
+      caption: "Follow Morphy’s queen sacrifice, see how the CNN recognizes a rook on d7, and check the position with Stockfish.",
+      chapters: [
+        { time: 0, label: "Game review" },
+        { time: 24, label: "Board detection" },
+        { time: 32.4, label: "Inside the CNN" },
+        { time: 46.2, label: "Stockfish" },
+      ],
+    },
     stack: "PyTorch · ONNX · WebAssembly · TypeScript",
     url: "https://chess.advay.ca/",
     urlLabel: "open the app",
@@ -45,6 +57,30 @@ export const projects: Project[] = [
     ],
   },
   {
+    slug: "focus",
+    year: "2026",
+    title: "Focus",
+    summary: "a study timer that blocks sites and apps, with Spotify beside the countdown.",
+    description: [
+      "Focus blocks the websites and apps you list for a timed session, then keeps the history on this Mac. In Focus Mode, you can place Spotify beside the countdown and use keyboard shortcuts to control the music and timer. Statistics shows your sessions by week, month, or group. You can export a date range to Apple Calendar.",
+    ],
+    demo: {
+      duration: 45,
+      revision: 5,
+      caption: "Block Reddit and Messages, then adjust the volume and scrub through Madvillain’s “All Caps” without leaving Focus.",
+      chapters: [
+        { time: 0, label: "Blocklist" },
+        { time: 12, label: "Website block" },
+        { time: 17.6, label: "App block" },
+        { time: 22.8, label: "Music controls" },
+      ],
+    },
+    stack: "Swift · SwiftUI · Rust · Raycast",
+    url: "/focus.html",
+    urlLabel: "Focus website",
+    github: "https://github.com/advayc/focus",
+  },
+  {
     slug: "wrapped",
     year: "2026",
     title: "wrapped",
@@ -52,39 +88,12 @@ export const projects: Project[] = [
     description: [
       "Wrapped turns your iMessage history into a private, browser-based recap for macOS. It is written in Go, and your message data stays on your Mac.",
     ],
-    thumbnail: "/projects/wrapped-demo.png",
-    thumbnailWidth: 1440,
-    thumbnailHeight: 1000,
-    image: "/projects/wrapped-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageAlt: "Wrapped message statistics interface with sample data",
-    imageCaption: "the actual Wrapped interface, rendered with sample data",
+    demo: {
+      duration: 19.2,
+      caption: "a year of sample messages, from the activity heatmap to a shareable recap",
+    },
     stack: "Go · local web interface",
     github: "https://github.com/advayc/wrapped",
-  },
-  {
-    slug: "focus",
-    year: "2026",
-    title: "Focus",
-    summary: "a study timer that blocks sites and apps, with Spotify beside the countdown.",
-    description: [
-      "Focus blocks the websites and apps you list for a timed session, then keeps the history on this Mac. Focus Mode puts a large countdown ring on screen and the current Spotify track underneath, with play, pause, skip, seek, lyrics, and the queue. Statistics keeps the week and month on this Mac, and a date range can go to Apple Calendar.",
-    ],
-    thumbnail: "/projects/focus.png",
-    thumbnailWidth: 1832,
-    thumbnailHeight: 876,
-    image: "/projects/focus-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageCaption: "simulated website blocking followed by Focus in demo mode",
-    imageAlt: "Website blocklist walkthrough, Focus Mode countdown with Spotify, and example session history",
-    stack: "Swift · SwiftUI · Rust · Raycast",
-    url: "/focus.html",
-    urlLabel: "Focus website",
-    github: "https://github.com/advayc/focus",
   },
   {
     slug: "seva-eats",
@@ -95,16 +104,14 @@ export const projects: Project[] = [
       "Seva Eats makes langar, the free community meal served at gurdwaras, easier to access. Families can choose a hub and meals, specify a handoff, and see the status of their request. Volunteers have a separate view for picking up meals, visiting stops, and recording deliveries.",
       "I worked on Seva Eats with a friend in spring 2026. My work focused on onboarding and route optimization, from helping people find the right path through the app to shortening a volunteer’s trip between drop-offs.",
     ],
-    thumbnail: "/projects/seva-banner.png",
-    thumbnailAlt: "Seva Eats logo and wordmark",
-    thumbnailWidth: 1920,
-    thumbnailHeight: 1080,
-    image: "/projects/seva-eats-demo-hq.gif",
-    imageWidth: 1000,
-    imageHeight: 562,
-    animated: true,
-    imageCaption: "guest request: Brampton hub, Dal & Rice and Roti & Sabzi, then tracking",
-    imageAlt: "Seva Eats guest walkthrough from onboarding to a meal request",
+    demo: {
+      duration: 31.2,
+      caption: "a sample meal request in Mississauga, followed by a volunteer’s pickup and first delivery",
+    },
+    image: "/projects/seva-banner.png",
+    imageAlt: "Seva Eats — food, community, service",
+    imageWidth: 1920,
+    imageHeight: 1080,
     stack: "Expo · React Native · Next.js · TypeScript · Supabase",
     url: "https://sevaeats.vercel.app/",
     urlLabel: "open web app",
@@ -121,16 +128,14 @@ export const projects: Project[] = [
       "Python converts the source NetCDF files into compact grids. The browser uses those same grids for maps and charts and lets you download a place’s measurements and fitted trend.",
       "GQ Atlas was my second NASA Space Apps Challenge win, following GQ Planets in 2025.",
     ],
-    thumbnail: "/projects/gq-atlas-cover.png",
-    thumbnailAlt: "Earth Trend Atlas banner with a map of temperature anomalies",
-    thumbnailWidth: 1200,
-    thumbnailHeight: 630,
-    image: "/projects/gq-atlas-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageCaption: "searching Toronto, then temperature, precipitation, and the globe",
-    imageAlt: "GQ Atlas on a Mac, searching Toronto and switching from a temperature map to a precipitation globe",
+    demo: {
+      duration: 19.2,
+      caption: "find Toronto, read the temperature trend, and rotate the precipitation globe",
+    },
+    image: "/projects/gq-atlas-cover.png",
+    imageAlt: "Earth Trend Atlas — see how the climate has changed where you live",
+    imageWidth: 1200,
+    imageHeight: 630,
     stack: "JavaScript · D3 Geo · Canvas · Python",
     url: "https://space.advay.ca/",
     urlLabel: "open the atlas",
@@ -146,15 +151,17 @@ export const projects: Project[] = [
       "GFSS Calendar puts club meetings and school events in one place. Clubs can post dates, and students can see what is happening across the school.",
       "I built it in late 2025 after seeing students miss meetings and clubs struggle to plan around each other. My school used it, and it reached more than 1,000 monthly active users.",
     ],
-    thumbnail: "/projects/gfss-calendar.png",
-    thumbnailWidth: 2926,
-    thumbnailHeight: 1468,
-    image: "/projects/gfss-calendar-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageCaption: "a month of club meetings, then a closer look at one week",
-    imageAlt: "GFSS Calendar on a Mac, with club events across November and December",
+    demo: {
+      duration: 38.4,
+      revision: 3,
+      caption: "Browse a sample school calendar, then schedule three Code Jam meetings in the admin portal.",
+      chapters: [
+        { time: 0, label: "Club meetings" },
+        { time: 9.6, label: "Week view" },
+        { time: 16.8, label: "Admin portal" },
+        { time: 32.4, label: "Published event" },
+      ],
+    },
     stack: "Next.js · TypeScript",
     url: "https://clubs.advay.ca/",
     github: "https://github.com/advayc/gfsscalender",
@@ -170,15 +177,10 @@ export const projects: Project[] = [
     links: [
       { label: "NASA Space Apps submission", href: "https://www.spaceappschallenge.org/2025/find-a-team/the-sonic-waves/?tab=project" },
     ],
-    thumbnail: "/projects/gq-planets.png",
-    thumbnailWidth: 1722,
-    thumbnailHeight: 956,
-    image: "/projects/gq-planets-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageAlt: "GQ Planets classifying an archive candidate, then the model metrics",
-    imageCaption: "a candidate from the archive, then the confusion matrix",
+    demo: {
+      duration: 21.6,
+      caption: "classify three sample rows from a CSV, then explore the model’s evaluation charts",
+    },
     stack: "Python · PyTorch",
     github: "https://github.com/DeadUser123/Space-APPS-Hackathon",
   },
@@ -191,12 +193,10 @@ export const projects: Project[] = [
       "Sitemaker turns a résumé into a personal website with pages for experience, skills, and projects.",
       "I built it in summer 2025. It includes theme presets and pages you can deploy as your own site.",
     ],
-    image: "/projects/sitemaker-demo.png",
-    imageWidth: 1440,
-    imageHeight: 1000,
-    thumbnailWidth: 1440,
-    thumbnailHeight: 1000,
-    imageAlt: "Sitemaker résumé upload screen",
+    demo: {
+      duration: 19.2,
+      caption: "a sample résumé becomes a personal site with a new theme and a downloadable HTML file",
+    },
     stack: "Next.js · TypeScript",
     url: "https://sitemaker.advay.ca/",
     github: "https://github.com/advayc/sitemaker",
@@ -210,7 +210,12 @@ export const projects: Project[] = [
       "An Instagram reel used hand gestures to trigger reaction images, so I made a 67 detector and an air-drawing program with OpenCV.",
       "I showed the project at my IB Theory of Knowledge exhibition in November 2025. It was voted the winner, and I presented it to 150 people in the library.",
     ],
+    demo: {
+      duration: 21.6,
+      caption: "simulated hand movements drive the OpenCV drawing app, with blue for the left hand and red for the right",
+    },
     thumbnail: "/projects/67-exhibition.png",
+    thumbnailAlt: "Advay presenting the drawing program at the TOK exhibition",
     image: "/projects/67-drawing.jpeg",
     imageWidth: 664,
     imageHeight: 1182,
@@ -237,17 +242,12 @@ export const projects: Project[] = [
     summary: "a small Go API for page views, downloads, and badges.",
     description: [
       "Nums is an open-source hit counter and badge API. A Go server handles `/hit` and `/count`, and Redis stores the counts without tracking visitors.",
-      "I built it in summer 2025, and it counts visits on this site. The demo below shows the API in use; the docs cover live requests and server-side tokens.",
+      "I built it in summer 2025, and it counts visits on this site. The interactive demo below shows the API in use. The docs cover live requests and server-side tokens.",
     ],
-    thumbnail: "/projects/nums.png",
-    thumbnailWidth: 1920,
-    thumbnailHeight: 1093,
-    image: "/projects/nums-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageAlt: "Nums counting flow and a live badge response",
-    imageCaption: "a local sample hit, then a live count and badge",
+    demo: {
+      duration: 24,
+      caption: "send a local sample hit, then read a live count and its badge data from the Go API",
+    },
     stack: "Go",
     links: [
       { label: "API reference", href: "https://docs.advay.ca/api-reference/introduction" },
@@ -263,15 +263,10 @@ export const projects: Project[] = [
       "Spy is a phone version of the imposter game for a group in the same room.",
       "My friends and I played imposter at lunch on the first day of grade 12. I learned iOS development that week and shipped the app to the App Store the following week.",
     ],
-    thumbnail: "/projects/spy-icon.png",
-    thumbnailWidth: 1024,
-    thumbnailHeight: 1024,
-    image: "/projects/spy-poster.png",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageCaption: "the real iPhone app, creating a game and revealing a word",
-    imageAlt: "Spy app icon with an eye on a blue background",
+    demo: {
+      duration: 21.6,
+      caption: "set up a four-player round and see what Jose and Kevin each learn from their private cards",
+    },
     stack: "React Native · TypeScript",
     url: "https://spy.advay.ca/",
     github: "https://github.com/advayc/spy",
@@ -282,15 +277,10 @@ export const projects: Project[] = [
     title: "miway leaderboard",
     summary: "a live look at Mississauga’s buses.",
     description: ["A live leaderboard that ranks MiWay bus routes by their average speed from the transit feed."],
-    thumbnail: "/projects/miway-leaderboard-demo.png",
-    thumbnailWidth: 1440,
-    thumbnailHeight: 1000,
-    image: "/projects/miway-leaderboard-demo-hq.gif",
-    imageWidth: 1400,
-    imageHeight: 787,
-    animated: true,
-    imageAlt: "MiWay leaderboard and live bus map on a Mac",
-    imageCaption: "the live route ranking, then buses on the map",
+    demo: {
+      duration: 19.2,
+      caption: "follow the 110N University Express from the leaderboard to its route using recorded transit data",
+    },
     stack: "TypeScript · Transit API",
     url: "https://miway.advay.ca/",
     github: "https://github.com/advayc/miway-leaderboard",

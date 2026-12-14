@@ -154,7 +154,7 @@ The outer column has a maximum width of 728px including 24px padding on each sid
 
 The header separates the name from two navigation links and uses 57px top and 75px bottom padding; mobile uses 30px and 49px. Major home sections begin after 62–78px of space. The footer begins after 80px on desktop and 62px on mobile, with a thin top divider.
 
-Experience is a three-column row: logo, flexible text, and year range. Dates use 11px muted tabular numerals, reducing to 10px on mobile. Project index rows put text beside an existing preview and arrow. Project rows use a `minmax(0, 1fr)` text column beside a fixed image column. Previews are 260 × 164px on desktop and full-width 16:10 below the text on mobile; the trailing project arrow disappears. Project details retain full-column images at their natural aspect ratio. Phone screenshots are capped at 300px wide; photographs are contained within a 580px maximum height. Supplemental image galleries use auto-fit columns with a 220px minimum and 20px gaps.
+Experience is a three-column row: logo, flexible text, and year range. Dates use 11px muted tabular numerals, reducing to 10px on mobile. Project rows use a `minmax(0, 1fr)` text column beside a 260px preview. The 16∶9 videos keep their full frame on mobile, where they sit below the text. Project details retain full-column images at their natural aspect ratio. Phone screenshots are capped at 300px wide; photographs are contained within a 580px maximum height. Supplemental image galleries use auto-fit columns with a 220px minimum and 20px gaps.
 
 Systems use a two-to-one diagram/copy grid with a 50px gap. At 700px and below, the name and sentence appear above the drawing with a 24px gap. Timeline events alternate above and below a horizontal spine in 280px slots on desktop; at the same breakpoint they become a vertical list with a left border and small outlined event dots.
 
@@ -178,7 +178,7 @@ The compact homepage introduction incorporates the Jane Street archive and six-m
 
 ### Experience and project rows
 
-Experience rows retain existing 28px logos with year ranges at the right. The content groups distinguish now from before; Seva Eats appears in before. Project titles also pair with small dates. All nine current projects have sourced images, including the 67 detector exhibition photographs. Project rows use thin top dividers and contained previews; hover scales the preview slightly (1.025 over 220ms). Image provenance is recorded in `docs/systems-and-assets.md`; Wrapped uses its actual template with explicitly labeled synthetic sample data.
+Experience rows retain existing 28px logos with year ranges at the right. The content groups distinguish now from before; Seva Eats appears in before. Project titles also pair with small dates. Each project has a poster with a play icon and running time. A short silent clip plays on hover or keyboard focus. All films, including the two extra Chess walkthroughs, use the same player. The sources and use of sample data are recorded in `docs/systems-and-assets.md`.
 
 ### Portrait
 
@@ -223,6 +223,6 @@ The retained drag-selection box uses a thin selection-colored border and faint f
 
 Chronograph and planetary gearbox drawings include an eased closer-look control, selectable mechanism descriptions, and manual stepping. The chronograph can expose its movement and run the stopwatch clutch separately. The gearbox has three kinematic configurations and a liftable bearing bridge. PID and Kalman studies expose live model parameters and animated response plots. Continuous motion pauses offscreen and under reduced-motion preferences; manual controls remain available.
 
-Project previews use a centered crop at 260 × 164px on desktop, with full-width 16:10 previews beneath the text on mobile. Detail-page images keep their natural aspect ratio and do not use letterbox bars. Hover and keyboard focus tint the project title; images gently enlarge and reveal their zoom affordance.
+On a project page, a silent preview plays once when visible. The sound and pause controls sit above the picture. A click or tap opens the full video from the beginning with native playback controls. Closing the dialog stops the audio and restores focus. Reduced motion and data saver suppress automatic playback. Photos retain their click-to-zoom controls.
 
 The site history viewer opens from the portrait, footer, or command center. Its slider selects one of three site versions. The version-two copy is a static snapshot of the supplied advay.ca content, and the third version arrives with a brief horizontal reveal. Reduced-motion preferences remove that spatial entrance.
