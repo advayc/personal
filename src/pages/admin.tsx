@@ -53,22 +53,8 @@ function Header({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-const PASSWORD_KEY = "visits-admin-password";
-
 function SignIn({ error }: { error: boolean }) {
-  const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem(PASSWORD_KEY);
-    if (saved) setPassword(saved);
-  }, []);
-
-  function remember(value: string) {
-    setPassword(value);
-    if (value) localStorage.setItem(PASSWORD_KEY, value);
-    else localStorage.removeItem(PASSWORD_KEY);
-  }
 
   return (
     <section className={styles.intro}>
@@ -78,7 +64,6 @@ function SignIn({ error }: { error: boolean }) {
         className={styles.signIn}
         action={ADMIN_ACTIONS}
         method="post"
-        onSubmit={() => { if (password) localStorage.setItem(PASSWORD_KEY, password); }}
       >
         <input type="hidden" name="action" value="login" />
         <label htmlFor="password" className={styles.label}>password</label>
@@ -94,8 +79,6 @@ function SignIn({ error }: { error: boolean }) {
             required
             maxLength={128}
             autoFocus
-            value={password}
-            onChange={(event) => remember(event.target.value)}
             aria-invalid={error || undefined}
             aria-describedby={error ? "password-error" : undefined}
           />
@@ -356,6 +339,14 @@ function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinati
 }
 
 export default function Admin(props: InferGetServerSidePropsType<typeof getServerSideProps>) {
+  useEffect(() => {
+    try {
+      localStorage.removeItem("visits-admin-password");
+    } catch {
+      // Sign-in still works when local storage is disabled.
+    }
+  }, []);
+
   return (
     <div className={props.login ? "portfolio" : "portfolio portfolio-wide"}>
       <Head>
