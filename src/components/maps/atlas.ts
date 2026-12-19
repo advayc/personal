@@ -13,7 +13,9 @@ type Region = Record<number, TileData>;
 const cache = new Map<string, Promise<Region>>();
 
 async function load(name: string): Promise<Region> {
-  const response = await fetch(`/visit-map/v1/${name}.gz`, { referrerPolicy: "no-referrer" });
+  const response = await fetch(`/visit-map/v1/${name}.gz`, {
+    referrerPolicy: "no-referrer", signal: globalThis.AbortSignal?.timeout?.(12_000),
+  });
   if (!response.ok) throw new Error("Map unavailable");
   const data = await response.arrayBuffer();
   // Some CDNs send Content-Encoding, in which case fetch has already inflated the body.
@@ -42,48 +44,82 @@ export function useAtlas(visible: ReturnType<typeof visibleTiles>, overview: boo
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
-    void Promise.all(names.split(",").map(region)).then((regions) => {
-      if (current) setState({ names, layers: Object.assign({}, ...regions), failed: false });
-    }).catch(() => {
-      if (current) setState({ names, layers: {}, failed: true });
+    void Promise.allSettled(names.split(",").map(region)).then((regions) => {
+      if (!current) return;
+      const layers: Region = {};
+      for (const part of regions) if (part.status === "fulfilled") Object.assign(layers, part.value);
+      setState({ names, layers, failed: regions.some((part) => part.status === "rejected") });
     });
     return () => { current = false; };
   }, [names, attempt]);
-  const tiles = visible.map((tile) => ({ ...tile, data: state.layers[tile.id] ?? {} }));
-  return { tiles, loading: names !== state.names, failed: names === state.names && state.failed, retry: () => retry(attempt + 1) };
+  // The world and the northwestern detail tile both have ID zero, but use
+  // different coordinate extents. Never draw one as the other during a fetch.
+  const compatible = (state.names === "world") === overview;
+  const tiles = visible.map((tile) => ({ ...tile, data: compatible ? state.layers[tile.id] ?? {} : {} }));
+  return {
+    tiles, loading: names !== state.names, failed: names === state.names && state.failed,
+    retry: () => {
+      setState({ ...state, names: "", layers: {} });
+      retry(attempt + 1);
+    },
+  };
 }
 
-type Label = Point & { name: string; rank: number; width: number; offset: number };
+type Box = { left: number; right: number; top: number; bottom: number };
+type Label = Point & { name: string; rank: number; dx: number; dy: number; anchor: "start" | "middle" | "end" };
+type Obstacle = Point & { radius: number };
 
-// Place larger cities first and reserve enough space for each label, the estimate and the scale.
-export function cityLabels(tiles: Tile[], size: Size, marker: Point | null, overview: boolean) {
-  const candidates: Label[] = [];
+const intersects = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const square = ({ x, y }: Point, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
+const plain = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+// Estimate label widths without reading the DOM on every pan frame.
+function labelWidth(name: string, major: boolean) {
+  let em = 0;
+  for (const c of name) em += /[iljtI .,'’]/.test(c) ? .32 : /[MWmw\u2e80-\uffff]/.test(c) ? .96 : /[A-Z]/.test(c) ? .75 : .59;
+  return Math.ceil(em * (major ? 13.5 : 12)) + 6;
+}
+
+export function cityLabels(tiles: Tile[], size: Size, markers: Obstacle[], overview: boolean, preferred: string[], gutter: number) {
+  const priority = new Set(preferred.map(plain));
+  const candidates = [];
   for (const tile of tiles) {
     const scale = tile.side / (overview ? 16384 : EXTENT);
     for (const [name, px, py, rank] of tile.data.cities ?? []) {
       const x = tile.x + px * scale, y = tile.y + py * scale;
-      if (x < 8 || x > size.width - 8 || y < 10 || y > size.height - 14) continue;
-      const width = Math.ceil(name.length * (rank >= 55 ? 7.4 : 6.6) + 11);
-      candidates.push({ name, x, y, rank, width, offset: 6 });
+      if (x < gutter + 4 || x > size.width - gutter - 4 || y < 6 || y > size.height - 6) continue;
+      const preferredHere = priority.has(plain(name)) && markers.some((marker) => Math.hypot(marker.x - x, marker.y - y) < 48);
+      candidates.push({ name, x, y, rank, score: rank + (preferredHere ? 100 : 0) });
     }
   }
   const placed: Label[] = [];
-  const occupied = [{ x: 0, y: size.height - 18, width: 110 }, { x: size.width - 128, y: size.height - 24, width: 128 }];
-  if (marker) occupied.push({ x: marker.x - 12, y: marker.y, width: 24 });
-  for (const point of candidates.sort((a, b) => b.rank - a.rank)) {
-    const { x, y, width } = point;
-    const nearMarker = marker && Math.abs(marker.x - x) < 14 && Math.abs(marker.y - y) < 14;
-    for (const offset of nearMarker ? [18, -width - 14] : [6, -width - 3]) {
-      const left = x + offset;
-      if (left < 3 || left + width > size.width - 2) continue;
-      const min = nearMarker ? left : Math.min(left, x - 4);
-      const max = nearMarker ? left + width : Math.max(left + width, x + 4);
-      if (occupied.some((o) => Math.abs(o.y - y) < 21 && min < o.x + o.width && max > o.x)) continue;
-      placed.push({ ...point, offset });
-      occupied.push({ x: min, y, width: max - min });
+  const occupied: Box[] = [
+    { left: 0, top: size.height - 44, right: 112, bottom: size.height },
+    { left: size.width - 126, top: size.height - 52, right: size.width, bottom: size.height },
+    ...markers.map((marker) => square(marker, marker.radius)),
+  ];
+  const limit = Math.ceil((size.width - 2 * gutter) * size.height / 5700);
+  for (const point of candidates.sort((a, b) => b.score - a.score)) {
+    const { x, y, name, rank } = point;
+    const width = labelWidth(name, rank >= 55);
+    const dot = square(point, 5);
+    if (occupied.some((box, index) => index >= markers.length + 2 && intersects(box, dot))) continue;
+    const near = markers.find((marker) => intersects(dot, square(marker, marker.radius)));
+    const gap = near ? near.radius + 6 : 7;
+    const cx = near ? near.x - x : 0, cy = near ? near.y - y : 0;
+    const choices: [number, number, Label["anchor"]][] = [
+      [cx + gap, 0, "start"], [cx - gap, 0, "end"], [0, cy - gap - 6, "middle"], [0, cy + gap + 6, "middle"],
+    ];
+    for (const [dx, dy, anchor] of choices) {
+      const left = x + dx - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0);
+      const area = { left: left - 2, right: left + width + 2, top: y + dy - 10, bottom: y + dy + 10 };
+      if (area.left < 3 || area.right > size.width - 3 || area.top < 2 || area.bottom > size.height - 2) continue;
+      if (occupied.some((box) => intersects(box, area))) continue;
+      placed.push({ name, rank, x, y, dx, dy, anchor });
+      occupied.push(area, dot);
       break;
     }
-    if (placed.length >= Math.ceil(size.width * size.height / 6300)) break;
+    if (placed.length >= limit) break;
   }
   return placed;
 }

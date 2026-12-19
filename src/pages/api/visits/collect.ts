@@ -4,7 +4,7 @@ import { isPublishedPage } from "@/lib/portfolioPages";
 import { adminSecret, hasAdminSession, sameOrigin, visitRateBucket } from "@/lib/visits/adminAuth";
 import { captureConnection } from "@/lib/visits/connectionIp";
 import { createInteractionReceipt, interactionReceiptTime } from "@/lib/visits/interactionReceipt";
-import { campaignTag, clickMarker, navigationKind, publicReferrerPath, referringDomain, requestHostname, visitUuid } from "@/lib/visits/shared";
+import { campaignTag, clickMarker, navigationKind, publicReferrerPath, referringDomain, requestHostname, tabSequence, visitUuid } from "@/lib/visits/shared";
 import { hasVisitStore, recordInteraction, recordVisit } from "@/lib/visits/store";
 import { reportedAutomation } from "@/lib/visits/requestTraffic";
 import { browserTraffic, trafficGroup } from "@/lib/visits/traffic";
@@ -51,6 +51,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const onSite = internal === true && !host;
   const id = submittedId ?? randomUUID();
   const sessionId = trafficGroup(traffic) === "browser" ? visitUuid(req.body.sessionId) : null;
+  const sequence = sessionId && tabSequence(req.body.sequence);
   const navigation = navigationKind(req.body.navigation);
   const documentViewId = sessionId && (navigation === "spa" || navigation === "restore") ? visitUuid(req.body.documentViewId) : null;
   const now = Date.now();
@@ -58,6 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const at = await recordVisit({
       id,
       sessionId,
+      ...(sequence ? { sequence } : {}),
       navigation,
       ...(documentViewId && documentViewId !== id ? { documentViewId } : {}),
       at: now,

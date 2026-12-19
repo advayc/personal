@@ -83,7 +83,7 @@ try {
   assert.equal((await rows()).length, 0, "Excluded requests must not enter any stream");
 
   const first = view({
-    requestReceipt: true, referrer: "jobs.ashbyhq.com", referrerPath: "/example/123",
+    requestReceipt: true, sequence: 1, referrer: "jobs.ashbyhq.com", referrerPath: "/example/123",
     refTag: "qa", utmCampaign: "summer", documentViewId: randomUUID(),
     ip: "192.0.2.1", ipSource: "Vercel", city: "Ignored", country: "US",
   });
@@ -105,6 +105,7 @@ try {
   assert.equal(referrerPath, "/example");
   assert.equal(documentViewId, undefined);
   assert.equal(traffic, "browser");
+  assert.equal(stored[0].visit.sequence, 1);
 
   const update = { eventId: id, path: "/", interactionReceipt: receipt };
   await post("collect", { ...update, path: "/writing" }, 400);
@@ -120,6 +121,14 @@ try {
   assert.equal(upgraded[0].visit.at, at);
 
   const recorded = { id, at };
+  const local = { ...recorded, mode: "local" };
+  await post("lookup", local, 401);
+  await post("lookup", local, 403, { ...auth, ...crossSite });
+  await post("lookup", { ...local, id: randomUUID() }, 404, auth);
+  await post("lookup", { ...local, at: at + 1 }, 404, auth);
+  await post("lookup", { ...recorded, mode: "invalid" }, 400, auth);
+  const localResult = await (await post("lookup", { ...local, ip: "8.8.8.8" }, 200, auth)).json();
+  assert.deepEqual(localResult, { localEstimate: null });
   await post("lookup", recorded, 401);
   await post("lookup", recorded, 403, { ...auth, ...crossSite });
   await post("lookup", { ip: "10.0.0.1" }, 400, auth);
@@ -128,6 +137,9 @@ try {
   await post("lookup", { id, at: at - 1 }, 404, auth);
   await post("lookup", { id, at: at - 31 * 86_400_000 }, 404, auth);
   const lookup = await (await post("lookup", recorded, 200, auth)).json();
+  const live = await (await post("lookup", { ...recorded, mode: "live" }, 200, auth)).json();
+  assert.equal(live.ip, ip);
+  assert.equal(live.public, false);
   assert.equal(lookup.ip, ip);
   assert.equal(lookup.public, false);
   for (const field of ["location", "registration", "routing", "reverseDns", "torExit"]) assert.equal(lookup[field], null);
@@ -136,13 +148,11 @@ try {
   await post("admin", search, 401);
   const redirect = await post("admin", search, 303, auth);
   assert.match(redirect.headers.get("location") ?? "", /^\/admin\?address=[a-f0-9]{32}$/);
-  const logout = await post("admin", { action: "logout" }, 303, auth);
-  assert.ok(logout.headers.get("set-cookie")?.includes("Max-Age=0"));
 
-  const spa = view({ path: "/writing", navigation: "spa", previousPath: "/", internal: true, documentViewId: id });
-  const restored = view({ navigation: "restore", documentViewId: id });
-  const webdriver = view({ signals: { webdriver: true, interacted: true }, navigation: "spa", documentViewId: id });
-  const unknown = view({ signals: {}, navigation: "invalid" });
+  const spa = view({ sequence: 2, path: "/writing", navigation: "spa", previousPath: "/", internal: true, documentViewId: id });
+  const restored = view({ sequence: "3", navigation: "restore", documentViewId: id });
+  const webdriver = view({ sequence: 4, signals: { webdriver: true, interacted: true }, navigation: "spa", documentViewId: id });
+  const unknown = view({ sequence: 5, signals: {}, navigation: "invalid" });
   for (const payload of [spa, restored, webdriver, unknown]) await post("collect", payload, 204);
   const collected = await rows();
   assert.equal(collected.length, 5);
@@ -152,16 +162,39 @@ try {
     assert.equal(row.key, `${namespace}:${stream}`);
     assert.equal(row.visit.traffic, kind);
     assert.equal(row.visit.sessionId, null);
+    assert.equal(row.visit.sequence, undefined);
     assert.equal(row.visit.documentViewId, undefined);
   }
   assert.equal(get(unknown).visit.navigation, null);
+  assert.equal(get(spa).visit.sequence, 2);
+  assert.equal(get(restored).visit.sequence, undefined);
   for (const payload of [spa, restored]) {
     const { visit } = get(payload);
     assert.equal(visit.navigation, payload.navigation);
     assert.equal(visit.sessionId, sessionId);
     assert.equal(visit.documentViewId, id);
   }
-  console.log("PASS: local capture, privacy exclusions, sessions, signed upgrades, authentication and retained-IP lookup.");
+  // Submit a reload and its next view before the original arrival. Unlike a
+  // document pointer alone, the tab sequence can resolve the delayed reload.
+  const delayed = randomUUID();
+  const entry = view({ sessionId: delayed, sequence: 1, referrer: "jobs.lever.co", referrerPath: "/example" });
+  const reload = view({ sessionId: delayed, sequence: 2, navigation: "reload" });
+  const next = view({ sessionId: delayed, sequence: 3, navigation: "spa", internal: true, path: "/writing", documentViewId: reload.eventId });
+  for (const payload of [next, reload, entry]) await post("collect", payload, 204);
+  const report = await fetch(`${origin}/admin?session=${delayed}&section=places`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+  assert.equal(report.status, 200);
+  assert.match(report.headers.get("cache-control") ?? "", /no-store/);
+  const page = (await report.text()).match(/<script id="__NEXT_DATA__"[^>]*>([^<]+)<\/script>/);
+  assert.ok(page);
+  const { dashboard } = JSON.parse(page[1]).props.pageProps;
+  assert.equal(dashboard.arrivals, 1);
+  assert.deepEqual(dashboard.placePoints, []);
+  const ordered = dashboard.days.flatMap((day) => day.visits).sort((a, b) => a.position - b.position);
+  assert.deepEqual(ordered.map((row) => row.id), [entry.eventId, reload.eventId, next.eventId]);
+  assert.ok(ordered.every((row) => row.organization === "example" && row.sourceKey === "lever"));
+  const logout = await post("admin", { action: "logout" }, 303, auth);
+  assert.ok(logout.headers.get("set-cookie")?.includes("Max-Age=0"));
+  console.log("PASS: local capture, privacy exclusions, out-of-order sessions, signed upgrades, authentication and retained-IP lookup.");
 } finally {
   try {
     for (const { key, raw } of await rows()) await db.zRem(key, raw);

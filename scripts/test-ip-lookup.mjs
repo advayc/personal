@@ -106,6 +106,17 @@ try {
   assert.equal(fallback.location.coordinates, null);
   assert.deepEqual(fallback.unavailable, ["maxmind"]);
   assert.equal(paths.tor, 1);
+  const base = { ...candidates[0], city: "Example", accuracy_radius: 25 };
+  candidates = [{ ...base, latitude: 0, longitude: 0 }];
+  const placeholder = await lookupIp(publicIp);
+  assert.equal(placeholder.location.coordinates, null);
+  assert.equal(placeholder.location.accuracyRadiusKm, null);
+  candidates = [base, { ...base, longitude: -73.4 }];
+  assert.equal((await lookupIp(publicIp)).location.coordinates, null);
+  candidates = [base, { ...base, country: "US" }];
+  assert.equal((await lookupIp(publicIp)).location, null);
+  candidates = [{ ...base, country: "ZZ" }];
+  assert.equal((await lookupIp(publicIp)).location, null);
   entities.push({ roles: ["registrant"], vcardArray: ["vcard", [["kind", {}, "text", "org"], ["fn", {}, "text", "Another Network"]]] });
   assert.equal((await lookupIp(publicIp)).registration.organization, null);
   entities = [entities[0]];

@@ -18,11 +18,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!sameOrigin(req)) return res.status(403).end();
   if (!hasAdminSession(req.cookies, secret)) return res.status(401).end();
 
-  const { id, at } = req.body ?? {};
+  const { id, at, mode } = req.body ?? {};
+  if (mode !== undefined && mode !== "local" && mode !== "live") return res.status(400).end();
   if (typeof id !== "string" || !id || id.length > 80 || !Number.isSafeInteger(at)) return res.status(400).end();
   try {
     const ip = lookupAddress(await readVisitIp(id, at));
     if (!ip) return res.status(404).end();
+    // Opening a row may consult the bundled directory. Only an explicit
+    // live lookup sends the retained address to external services.
+    if (mode === "local") return res.status(200).json({ localEstimate: await localCity(ip) });
     const [result, local] = await Promise.all([lookupIp(ip), isPublicAddress(ip) ? localCity(ip) : null]);
     if (!result) return res.status(400).end();
     if (local && result.location) result.localEstimate = local;

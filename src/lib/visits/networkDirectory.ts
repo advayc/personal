@@ -32,7 +32,7 @@ export function networkEvidence(dbip: AsnResponse | null, open: Classification |
   const name = primary && operatorName(dbip?.autonomous_system_organization);
   const operator = name || (secondary && !conflict ? operatorName(open?.as_org) : null);
   const verdict = open?.core_verdict;
-  const category = !conflict && verdict && Object.hasOwn(NETWORK_TYPES, verdict) ? verdict as NetworkType : null;
+  const category = secondary && !conflict && verdict && Object.hasOwn(NETWORK_TYPES, verdict) ? verdict as NetworkType : null;
   const type = relay ? "iCloud Private Relay" : category === "hosting" && open?.cdn === true ? "Content delivery" : category && NETWORK_TYPES[category];
   if (!asn && !type) return null;
   return {

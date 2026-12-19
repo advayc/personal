@@ -1,5 +1,5 @@
 import { browserOptsOut, COLLECT_PATH, isPortfolioPage, landingCampaignEvidence, landingReferrerEvidence, type NavigationKind } from "./shared.ts";
-import { tabSessionId, visitId } from "./tabSession.ts";
+import { nextTabView, visitId } from "./tabSession.ts";
 
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
 
@@ -37,7 +37,7 @@ async function postVisit(payload: Record<string, unknown>, retry: boolean) {
 }
 
 // Keep receipt callbacks bound to the original view, even if another route has since opened.
-type DocumentView = { sessionId?: string; id?: string };
+type DocumentView = { sessionId?: string; id?: string; visiblePath?: string };
 
 function createView(documentView: DocumentView, path: string, navigation: NavigationKind | undefined, evidence?: ReturnType<typeof landingEvidence>) {
   const eventId = visitId();
@@ -58,8 +58,10 @@ function createView(documentView: DocumentView, path: string, navigation: Naviga
       if (input) interacted = true;
       if (reported) return upgrade();
       reported = true;
+      documentView.visiblePath = path;
       const requestReceipt = Boolean(eventId) && !interacted && !webdriver;
-      const sessionId = webdriver ? undefined : tabSessionId();
+      const tab = webdriver ? undefined : nextTabView();
+      const sessionId = tab?.sessionId;
       // A history restore can return to an earlier copy of the same URL. Link to its
       // first visible view only while this tab session is still active.
       const documentViewId = sessionId && sessionId === documentView.sessionId ? documentView.id : undefined;
@@ -69,7 +71,7 @@ function createView(documentView: DocumentView, path: string, navigation: Naviga
       }
       void postVisit({
         path, navigation, ...evidence, eventId, requestReceipt,
-        sessionId, documentViewId,
+        ...tab, documentViewId,
         signals: { interacted, webdriver },
       }, Boolean(eventId)).then(async (response) => {
         if (!requestReceipt || response?.status !== 200) return;
@@ -94,6 +96,7 @@ export function createVisitTracker() {
       lastPath = undefined;
       view = undefined;
       documentView.id = undefined;
+      documentView.visiblePath = undefined;
       return;
     }
     const previous = lastPath;
@@ -102,7 +105,13 @@ export function createVisitTracker() {
       view = undefined;
       return;
     }
-    if (!view || previous !== path) view = createView(documentView, path, previous ? "spa" : navigationType(), landingEvidence(previous));
+    // A redirect or route change can occur while the document is still hidden.
+    // Attribute the first visible page to the document's referrer, and later
+    // transitions to the last page the visitor could actually see.
+    if (!view || previous !== path) {
+      const from = documentView.visiblePath;
+      view = createView(documentView, path, from ? "spa" : navigationType(), landingEvidence(from));
+    }
     const page = document as Document & { prerendering?: boolean };
     let suspended = false;
 
@@ -142,6 +151,7 @@ export function createVisitTracker() {
       if (!event.persisted || !suspended) return;
       if (browserOptsOut()) {
         documentView.id = undefined;
+        documentView.visiblePath = undefined;
         lastPath = undefined;
         view = undefined;
         return;

@@ -1,4 +1,4 @@
-import { visitUuid } from "./shared.ts";
+import { tabSequence, visitUuid } from "./shared.ts";
 
 const SESSION_KEY = "portfolio-visit-session";
 const IDLE_MS = 30 * 60 * 1000;
@@ -15,18 +15,21 @@ export function visitId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
-// session storage keeps reloads together and drops the id when the tab closes.
-export function tabSessionId() {
+// Allocate once when a view becomes visible. A delayed request keeps its place
+// across reloads and history restores without relying on a client timestamp.
+export function nextTabView() {
   try {
     const now = Date.now();
     const previous = sessionStorage.getItem(SESSION_KEY);
-    const [value, timestamp] = previous?.split("|") ?? [];
+    const [value, timestamp, counter] = previous?.split("|") ?? [];
     const age = now - Number(timestamp);
-    const reusable = age >= 0 && age < IDLE_MS ? visitUuid(value) : null;
+    const next = tabSequence((tabSequence(Number(counter)) ?? 0) + 1);
+    const reusable = next && age >= 0 && age < IDLE_MS ? visitUuid(value) : null;
     const id = reusable ?? visitId();
     if (!id) return undefined;
-    sessionStorage.setItem(SESSION_KEY, `${id}|${now}`);
-    return id;
+    const sequence = reusable && next ? next : 1;
+    sessionStorage.setItem(SESSION_KEY, `${id}|${now}|${sequence}`);
+    return { sessionId: id, sequence };
   } catch {
     // a browser with storage disabled can still send its page view.
     return undefined;

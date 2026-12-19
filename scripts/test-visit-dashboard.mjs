@@ -4,7 +4,7 @@ import { addressKey } from "../src/lib/visits/adminAuth.ts";
 import { captureConnection } from "../src/lib/visits/connectionIp.ts";
 import { buildDashboard } from "../src/lib/visits/dashboard.ts";
 import { filterHref, readFilters } from "../src/lib/visits/filters.ts";
-import { isPublicAddress, lookupAddress } from "../src/lib/visits/ipAddress.ts";
+import { addressNetwork, isPublicAddress, lookupAddress } from "../src/lib/visits/ipAddress.ts";
 import { networkEvidence } from "../src/lib/visits/networkDirectory.ts";
 import { compileRelayDirectory, matchesRelay } from "../src/lib/visits/relayDirectory.ts";
 import { landingCampaignEvidence, landingReferrerEvidence, navigationKind } from "../src/lib/visits/shared.ts";
@@ -58,6 +58,16 @@ test("only a trusted public Vercel address allows location and proxy evidence", 
   for (const value of ["fe80::1%en0", "localhost", "8.8.8.8:443", "[::1]"]) assert.equal(lookupAddress(value), null);
 });
 
+test("the local city block uses the actual IPv4 or IPv6 prefix, including non-byte boundaries", () => {
+  assert.equal(addressNetwork("130.15.29.75", 20), "130.15.16.0/20");
+  assert.equal(addressNetwork("::ffff:808:808", 24), "8.8.8.0/24");
+  assert.equal(addressNetwork("2606:4700:7fff::1111", 38), "2606:4700:7c00::/38");
+  assert.equal(addressNetwork("2606:4700:4700::1111", 128), "2606:4700:4700::1111/128");
+  assert.equal(addressNetwork("2606:4700:4700::1111", 127), "2606:4700:4700::1110/127");
+  assert.equal(addressNetwork("8.8.8.8", 33), null);
+  assert.equal(addressNetwork("invalid", 24), null);
+});
+
 test("conflicting ASNs never mix one operator with another network's classification", () => {
   const primary = { autonomous_system_number: 64500, autonomous_system_organization: "Example Access" };
   const secondary = { asn: 64501, as_org: "Example Cloud", core_verdict: "hosting", cdn: true };
@@ -66,6 +76,7 @@ test("conflicting ASNs never mix one operator with another network's classificat
   });
   assert.equal(networkEvidence(null, secondary).type, "Content delivery");
   assert.equal(networkEvidence(primary, { ...secondary, asn: 64500, core_verdict: "business" }).type, "Business");
+  assert.equal(networkEvidence(primary, { asn: 0, core_verdict: "business" }).type, null);
   assert.equal(networkEvidence(primary, secondary, true).type, "iCloud Private Relay");
   assert.equal(networkEvidence(null, { asn: 0, core_verdict: "constructor" }), null);
   assert.equal(networkEvidence(null, { ...secondary, as_org: "misleading\u202ename" }).operator, null);
@@ -135,6 +146,8 @@ test("one lookup per canonical public IP, opaque IP filters and independent tabs
     ["8.8.8.8", 2, "VPN", "unknown"], ["8.8.8.8", 2, "Business", "github"],
   ]);
   assert.equal(same.reports.organization.length, 0);
+  assert.deepEqual(same.reports.business.map(({ label, count }) => [label, count]), [["Example Networks", 1]]);
+  assert.equal(report(rows, { business: "Example Networks" }, directory).total, 1);
   assert.ok(!JSON.stringify([filterHref(same.filters), same.trafficLinks, same.active]).includes("8.8.8.8"));
   assert.deepEqual(readFilters({ address: "8.8.8.8", session: "bad", q: ["invalid"], traffic: "constructor", period: "60d" }), {});
   assert.equal(report(rows, { q: "as64500" }, directory).total, 2);
@@ -142,6 +155,79 @@ test("one lookup per canonical public IP, opaque IP filters and independent tabs
     { address: addressKey("2606:4700:4700::1111", secret) });
   assert.equal(ipv6.total, 2);
   assert.equal(ipv6.withNetwork, 0);
+});
+
+test("business operators and referring companies are independent evidence", () => {
+  const rows = [visit(1, { referrer: "jobs.lever.co", referrerPath: "/acme" })];
+  const operator = { type: "Business", operator: "Example Networks", asn: 64500 };
+  for (const change of [{ operator: null }, { asn: null }, { alternateAsn: 64501 }, { type: "iCloud Private Relay" }, { type: "Shared enterprise gateway" }, { type: "Hosting / cloud" }]) {
+    const summary = report(rows, {}, { lookup: () => ({ ...operator, ...change }) });
+    assert.equal(summary.reports.business.length, 0);
+    assert.equal(summary.reports.organization[0].label, "acme");
+  }
+});
+
+test("map points cover all matching pages and omit unusable coordinates and non-public IPs", () => {
+  const point = { city: "Kingston", region: "ON", country: "CA", captureCoordinates: { latitude: 44.23, longitude: -76.48 } };
+  const rows = Array.from({ length: 27 }, (_, i) => visit(i + 1, { ...point, path: i === 0 ? "/writing" : "/" }));
+  rows.push(
+    visit(28, { ...point, captureCoordinates: { latitude: 44.24, longitude: -76.49 } }),
+    visit(29, { ...point, ip: "192.168.0.1" }), visit(30, { ...point, city: null }),
+    visit(31, { ...point, captureCoordinates: null }), visit(32, { ...point, country: "ZZ" }),
+    visit(33, { ...point, captureCoordinates: { latitude: 0, longitude: 0 } }),
+    visit(34, { ...point, traffic: "preview" }),
+    visit(35, { ...point, city: "Toronto", captureCoordinates: { latitude: 43.65, longitude: -79.38 } }),
+  );
+  assert.equal(report(rows).placePoints, null);
+  assert.equal(report(rows, { section: "companies" }).placePoints, null);
+  assert.deepEqual(readFilters({ section: "invalid" }), {});
+  const map = report(rows, { section: "places" });
+  assert.equal(map.active.length, 0);
+  assert.equal(views(map).length, 25);
+  assert.equal(map.total, 34);
+  assert.deepEqual(map.placePoints, [
+    ["Kingston, ON, Canada", 44.23, -76.48, 27], ["Kingston, ON, Canada", 44.24, -76.49, 1], ["Toronto, ON, Canada", 43.65, -79.38, 1],
+  ]);
+  const more = new URL(map.older, "https://example.org");
+  assert.equal(more.searchParams.get("section"), "places");
+  assert.deepEqual(report(rows, map.filters, null, more.searchParams.get("after")).placePoints, map.placePoints);
+  assert.deepEqual(report(rows, { place: map.placePoints[0][0] }).placePoints, map.placePoints.slice(0, 2));
+  assert.deepEqual(report(rows, { page: "/writing" }).placePoints, [["Kingston, ON, Canada", 44.23, -76.48, 1]]);
+  assert.deepEqual(report(rows, { section: "places", traffic: "automation" }).placePoints, [["Kingston, ON, Canada", 44.23, -76.48, 1]]);
+});
+
+test("local city maps enrich public IPs once, keep original evidence, and filter on the selected source", () => {
+  const calls = [];
+  const city = { country: "CA", region: "Ontario", city: "Kingston", coordinates: { latitude: 44.2, longitude: -76.4 } };
+  const directory = { edition: "2026-12-01", lookup(ip) { calls.push(ip); return city; } };
+  const rows = [visit(3, { ip: "127.0.0.1" }), visit(2, { ip: "::ffff:808:808" }),
+    visit(1, { city: "Boston", region: "MA", country: "US", captureCoordinates: { latitude: 42.35, longitude: -71.06 } })];
+  const saved = buildDashboard(rows, { section: "places" }, now, null, null, secret, directory);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(saved.placePoints, [["Boston, MA, United States", 42.35, -71.06, 1]]);
+  const filters = readFilters({ geo: "dbip", place: "Kingston, Ontario, Canada" });
+  const local = buildDashboard(rows, filters, now, null, null, secret, directory);
+  assert.deepEqual(calls, ["8.8.8.8"]);
+  assert.deepEqual(local.placePoints, [[filters.place, 44.2, -76.4, 2]]);
+  assert.equal(local.cityEdition, directory.edition);
+  assert.equal(local.reports.place.find((row) => row.active).icon, "CA");
+  assert.equal(local.active.find((chip) => chip.key === "geo").clear, "/admin");
+  const detail = views(local)[1];
+  assert.deepEqual(detail.localEstimate, city);
+  assert.equal(detail.city, "Boston");
+  assert.equal(detail.country, "US");
+  assert.equal(detail.place, filters.place);
+  assert.equal(detail.placeCountry, "CA");
+  assert.deepEqual(buildDashboard(rows, { geo: "dbip" }, now, null, null, secret).placePoints, []);
+  assert.deepEqual(readFilters({ geo: "unknown" }), {});
+});
+
+test("a city without a recorded region stays separate when following a map filter", () => {
+  const full = visit(1, { city: "Kingston", region: "ON", country: "CA" });
+  const partial = visit(2, { city: "Kingston", country: "CA" });
+  const filter = { place: "Kingston, Canada" };
+  assert.deepEqual(views(report([full, partial], filter)).map((row) => row.id), [partial.id]);
+  assert.deepEqual(views(report([full], filter)).map((row) => row.id), [full.id]);
 });
 
 test("arrival attribution precedes date, page, traffic, campaign and organization filters", () => {
@@ -189,6 +275,36 @@ test("a delayed reload still anchors the next page in that document", () => {
   ]);
   assert.deepEqual(views(summary).map((v) => v.sourceKey), ["github", "github", "github"]);
   assert.equal(summary.arrivals, 1);
+});
+
+test("a delayed page change or reload cannot reorder a tab or steal another arrival", () => {
+  const rows = [
+    visit(1, { sequence: 1, refTag: "first" }),
+    visit(2, { sequence: 3, path: "/projects", navigation: "spa", internal: true, documentViewId: uuid(1) }),
+    visit(3, { sequence: 5, path: "/projects", refTag: "second" }),
+    visit(4, { sequence: 4, path: "/projects", navigation: "reload" }),
+    visit(5, { sequence: 2, path: "/writing", navigation: "spa", internal: true, documentViewId: uuid(1) }),
+    visit(6, { sequence: 6, path: "/systems", navigation: "spa", internal: true, documentViewId: uuid(3) }),
+  ];
+  const summary = report(rows);
+  assert.equal(summary.arrivals, 2);
+  assert.deepEqual(views(summary).map((v) => [v.position, v.ref]), [
+    [6, "second"], [2, "first"], [4, "first"], [5, "second"], [3, "first"], [1, "first"],
+  ]);
+  const [detail] = views(report(rows, { ref: "first", page: "/writing" }));
+  assert.deepEqual(detail.journey.paths, ["/", "/writing", "/projects", "/projects", "/projects", "/systems"]);
+});
+
+test("duplicated tab counters and older rows keep document links and avoid unrelated referrals", () => {
+  for (const sequence of [1, undefined, -1]) {
+    const summary = report([
+      visit(1, { sequence: 3, refTag: "first" }),
+      visit(2, { sequence: 1, refTag: "second" }),
+      visit(3, { sequence, path: "/writing", navigation: "spa", documentViewId: uuid(1), internal: true }),
+      visit(4, { sequence: 4, path: "/systems", internal: true, previousPath: "/projects" }),
+    ]);
+    assert.deepEqual(views(summary).map((v) => v.ref), [null, "first", "second", "first"]);
+  }
 });
 
 test("pagination retains filters and totals, bounds journeys, and isolates automation and missing signals", () => {

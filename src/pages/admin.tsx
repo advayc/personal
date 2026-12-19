@@ -1,4 +1,5 @@
 import type { GetServerSideProps, InferGetServerSidePropsType } from "next";
+import dynamic from "next/dynamic";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -10,12 +11,17 @@ import { indexablePages } from "@/lib/portfolioPages";
 import { SITE_ORIGIN } from "@/lib/site";
 import { adminSecret, hasAdminSession, privateResponse } from "@/lib/visits/adminAuth";
 import { buildDashboard, type Dashboard, type RecentVisit } from "@/lib/visits/dashboard";
-import { BREAKDOWNS, filterHref, readFilters, type BreakdownKey, type Filters } from "@/lib/visits/filters";
+import { BREAKDOWNS, filterHref, readFilters, reportSection, type BreakdownKey, type Filters } from "@/lib/visits/filters";
+import { loadCityDirectory } from "@/lib/visits/localCity";
 import { loadNetworkDirectory } from "@/lib/visits/networkDirectory";
 import { ADMIN_ACTIONS, ADMIN_PATH, campaignTag } from "@/lib/visits/shared";
 import { hasVisitStore, readVisits } from "@/lib/visits/store";
 import { trafficGroup } from "@/lib/visits/traffic";
 import styles from "@/styles/visits.module.css";
+
+const VisitPlacesMap = dynamic(() => import("@/components/maps/VisitLocationMap").then((module) => module.VisitPlacesMap), {
+  loading: () => <p className={styles.quiet}>Loading map…</p>,
+});
 
 const REFRESH_MS = 30_000;
 type Props =
@@ -125,7 +131,7 @@ function Breakdown({ kind, dashboard }: { kind: BreakdownKey; dashboard: Dashboa
                     {kind === "source" ? <SourceIcon source={row.icon ?? ""} /> :
                       kind === "place" ? <PlaceIcon country={row.icon} /> :
                       kind === "network" || kind === "type" ? <FiGlobe /> :
-                      kind === "organization" ? <FiBriefcase /> :
+                      kind === "organization" || kind === "business" ? <FiBriefcase /> :
                       kind === "ref" || kind === "campaign" ? <FiLink /> : <PageIcon path={row.label} />}
                   </span>
                   <span>{row.label}</span>
@@ -168,27 +174,40 @@ function LinkBuilder({ destinations }: { destinations: string[] }) {
 }
 
 const PANELS = {
-  origins: ["source", "network", "type"],
-  "companies & links": ["organization", "ref", "campaign"],
-  "pages & places": ["landing", "page", "place"],
+  origins: { label: "origins", rows: ["source", "network", "type"] },
+  companies: { label: "companies & links", rows: ["organization", "business", "ref", "campaign"] },
+  places: { label: "pages & places", rows: ["landing", "page", "place"] },
 } as const;
 type Panel = keyof typeof PANELS;
 
 function Reports({ dashboard, destinations }: { dashboard: Dashboard; destinations: string[] }) {
   const { filters, networkEdition, typeEdition, relayEdition, publicIps, withNetwork, knownSources, total } = dashboard;
-  const [panel, setPanel] = useState<Panel>(filters.organization || filters.ref || filters.campaign ? "companies & links"
-    : filters.landing || filters.page || filters.place ? "pages & places" : "origins");
+  const router = useRouter();
+  const panel = reportSection(filters);
+  const [pending, setPending] = useState<Panel | null>(null);
+  async function selectPanel(section: Panel) {
+    setPending(section);
+    const after = typeof router.query.after === "string" ? router.query.after : null;
+    try {
+      await router.replace(filterHref(filters, { section, after }), undefined, { scroll: false });
+    } finally {
+      setPending((value) => value === section ? null : value);
+    }
+  }
+  const shown = pending ?? panel;
   return (
     <section aria-label="Traffic breakdowns" className={styles.reports}>
       <div className={styles.switcher} role="group" aria-label="Breakdown type">
         {(Object.keys(PANELS) as Panel[]).map((value) => (
-          <button type="button" key={value} aria-pressed={panel === value} onClick={() => setPanel(value)}>{value}</button>
+          <button type="button" key={value} aria-pressed={shown === value} onClick={() => {
+            if (shown !== value) void selectPanel(value);
+          }}>{PANELS[value].label}</button>
         ))}
       </div>
       <div className={styles.breakdowns}>
-        {PANELS[panel].map((kind) => <Breakdown key={kind} kind={kind} dashboard={dashboard} />)}
+        {PANELS[shown].rows.map((kind) => <Breakdown key={kind} kind={kind} dashboard={dashboard} />)}
       </div>
-      {panel === "origins" && (
+      {shown === "origins" && (
         <p className={styles.note}>
           {knownSources} of {total} with an entry source · {withNetwork} of {publicIps} public IP records matched an operator.
           {" "}{networkEdition ? <>Operators by <a href="https://db-ip.com" rel="noreferrer">DB-IP</a> · {networkEdition}. </> : "DB-IP directory unavailable. "}
@@ -197,13 +216,31 @@ function Reports({ dashboard, destinations }: { dashboard: Dashboard; destinatio
           Network ownership alone doesn’t establish who visited.
         </p>
       )}
-      {panel === "companies & links" && (
+      {shown === "companies" && (
         <>
-          <p className={styles.note}>Company referrals come from public job boards and LinkedIn company pages. Tags show which link was used. One arrival can lead to several page views.</p>
+          <p className={styles.note}>Company referrals come from public job boards and LinkedIn company pages. Business networks show operators classified by OpenASN after excluding detected proxies and relays. Neither establishes who visited or where they work. Tags show which link was used.</p>
           <LinkBuilder destinations={destinations} />
         </>
       )}
-      {panel === "pages & places" && <p className={styles.note}>Entry pages show where a visit started. Places use Vercel’s estimate for the connection at the time of each view.</p>}
+      {shown === "places" && <>
+        <nav className={styles.placeSource} aria-label="Location source">
+          <span>Location source</span>
+          <div className={styles.range}>
+            <Link prefetch={false} scroll={false} href={filterHref(filters, { section: "places", place: filters.geo ? null : filters.place, geo: null })}
+              aria-current={!filters.geo ? "true" : undefined}>Vercel at capture</Link>
+            <Link prefetch={false} scroll={false} href={filterHref(filters, { section: "places", place: filters.geo ? filters.place : null, geo: "dbip" })}
+              aria-current={filters.geo ? "true" : undefined}>DB-IP City Lite</Link>
+          </div>
+        </nav>
+        {!dashboard.placePoints ? <p className={styles.quiet} role="status">Loading map…</p>
+          : filters.geo && !dashboard.cityEdition ? <p className={styles.quiet} role="status">Local city directory unavailable. Choose Vercel to see saved locations.</p>
+          : <VisitPlacesMap key={filterHref(filters)} places={dashboard.placePoints} total={total} filters={filters} />}
+        <p className={styles.note}>
+          {filters.geo ? <>Cities from the local <a href="https://db-ip.com" rel="noreferrer">DB-IP</a> directory{dashboard.cityEdition && ` dated ${dashboard.cityEdition}`}. IP assignments can change over time.</>
+            : "Use DB-IP to check older records that lack city coordinates."}
+          {" "}The map covers all matching pages. Locations estimate a network exit and can be far from the visitor.
+        </p>
+      </>}
     </section>
   );
 }
@@ -243,7 +280,7 @@ function VisitRow({ visit }: { visit: RecentVisit }) {
             {visit.ip && <code>{visit.ip}</code>}
           </span>
           <span className={styles.visitCell}>
-            <span className={styles.metaItem}><span className={styles.icon}><PlaceIcon country={visit.country} /></span>{visit.place}</span>
+            <span className={styles.metaItem}><span className={styles.icon}><PlaceIcon country={visit.placeCountry} /></span>{visit.place}</span>
             {visit.type && <span>{visit.type}</span>}
           </span>
           <FiChevronDown className={styles.chevron} aria-hidden="true" />
@@ -259,7 +296,7 @@ function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinati
   const router = useRouter();
   useEffect(() => {
     const refresh = () => {
-      if (!newest && !document.querySelector("details[open], input:focus") && document.visibilityState === "visible") {
+      if (!newest && !document.querySelector("details[open], dialog[open], input:focus, select:focus, figure:focus-within, figure[data-streets]") && document.visibilityState === "visible") {
         void router.replace(router.asPath, undefined, { scroll: false });
       }
     };
@@ -403,8 +440,10 @@ export const getServerSideProps = (async ({ req, res, query }) => {
   let dashboard: Dashboard | null = null;
   if (hasVisitStore()) {
     try {
-      const [visits, directory] = await Promise.all([readVisits(), loadNetworkDirectory()]);
-      dashboard = buildDashboard(visits, filters, Date.now(), typeof query.after === "string" ? query.after : null, directory, secret);
+      const [visits, directory, cities] = await Promise.all([
+        readVisits(), loadNetworkDirectory(), filters.geo === "dbip" ? loadCityDirectory() : null,
+      ]);
+      dashboard = buildDashboard(visits, filters, Date.now(), typeof query.after === "string" ? query.after : null, directory, secret, cities);
     } catch {
       console.error("Could not load portfolio visit activity");
     }

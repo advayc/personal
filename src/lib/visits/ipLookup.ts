@@ -1,6 +1,7 @@
 import { Resolver } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { blockList, familyOf, isPublicAddress, lookupAddress, type Family } from "./ipAddress.ts";
+import { countryCode, locationCoordinates } from "./locationEvidence.ts";
 
 export { isPublicAddress, lookupAddress } from "./ipAddress.ts";
 
@@ -51,12 +52,6 @@ export interface IpLookupResult {
 const text = (value: unknown, max = 160) => (typeof value === "string" && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value) ? value.trim().slice(0, max) : null);
 const record = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const countryCode = (value: unknown) => (typeof value === "string" && /^[A-Z]{2}$/.test(value) ? value : null);
-
-function locationCoordinates(latitude: unknown, longitude: unknown): IpLocation["coordinates"] {
-  return typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90
-    && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
-}
 
 function radiusKm(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 20_038 ? value : null;

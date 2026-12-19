@@ -1,9 +1,11 @@
 import { addressKey } from "./adminAuth.ts";
-import { breakdownKeys, filterHref, type BreakdownKey, type Filters, type FilterKey } from "./filters.ts";
+import { breakdownKeys, filterHref, reportSection, type BreakdownKey, type Filters, type FilterKey } from "./filters.ts";
 import { isPublicAddress, lookupAddress } from "./ipAddress.ts";
+import { captureEstimate, locationLabel } from "./locationEvidence.ts";
+import type { CityDirectory } from "./localCity";
 import type { NetworkDirectory } from "./networkDirectory";
 import { reportedAutomation } from "./requestTraffic.ts";
-import { visitUuid, type Visit } from "./shared.ts";
+import { tabSequence, visitUuid, type Visit } from "./shared.ts";
 import { referringOrganization, sourceOf } from "./source.ts";
 import { TRAFFIC_FILTER_LABELS, TRAFFIC_LABELS, dashboardTraffic, matchesTraffic, trafficGroup, type TrafficKind } from "./traffic.ts";
 
@@ -11,16 +13,10 @@ const ZONE = "America/Toronto";
 const DAY = 86_400_000;
 const MAX_RECENT = 25;
 const MAX_ROWS = 6;
-const countries = new Intl.DisplayNames(["en-CA"], { type: "region" });
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 const dayLabel = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" });
 const clock = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true });
 const timeOf = (at: number) => clock.format(at).toLowerCase().replace(/\s/g, " ");
-
-function placeOf(visit: Visit, includeRegion = true) {
-  const country = visit.country && /^[A-Z]{2}$/.test(visit.country) ? countries.of(visit.country) : null;
-  return [visit.city, includeRegion && visit.region, country].filter(Boolean).join(", ") || "unknown";
-}
 
 function entryOf(visit: Visit) {
   const attribution = sourceOf(visit);
@@ -42,14 +38,14 @@ function entryOf(visit: Visit) {
 
 type Entry = ReturnType<typeof entryOf>;
 type Tab = {
+  records: Visit[];
   paths: string[];
   previous: Entry | null;
   byPath: Map<string, Entry | null>;
-  documents: Map<string, Visit>;
   views: Map<string, { entry: Entry | null; position: number }>;
 };
 type Network = ReturnType<NetworkDirectory["lookup"]>;
-type Connection = { publicIp: boolean; key: string; network: Network; count: number };
+type Connection = { publicIp: boolean; key: string; network: Network; location: ReturnType<CityDirectory["lookup"]>; count: number };
 
 function isArrival(visit: Visit) {
   return !visit.internal && (!visit.navigation || visit.navigation === "navigate");
@@ -64,6 +60,7 @@ function getEntry(visit: Visit, tab: Tab | undefined) {
   // Restoring a page can replay a stale document.referrer or an old tagged URL.
   if (visit.navigation === "reload" && tab.paths.at(-1) === visit.path) return tab.previous;
   if (visit.navigation === "restore" || visit.navigation === "back_forward" || visit.navigation === "reload") return tab.byPath.get(visit.path) ?? null;
+  if (visit.previousPath && visit.previousPath !== tab.paths.at(-1)) return tab.byPath.get(visit.previousPath) ?? null;
   return tab.previous;
 }
 
@@ -80,8 +77,25 @@ function rememberView(visit: Visit, tab: Tab) {
   return view;
 }
 
+function indexTab(tab: Tab) {
+  // A copied tab can inherit the same counter. Fall back to document links
+  // and receipt order when the sequence is incomplete or duplicated.
+  const numbers = new Set(tab.records.map((v) => tabSequence(v.sequence)));
+  if (!numbers.has(null) && numbers.size === tab.records.length) {
+    tab.records.sort((a, b) => a.sequence! - b.sequence!);
+    for (const visit of tab.records) rememberView(visit, tab);
+    return;
+  }
+  const documents = new Map(tab.records.filter((v) => !v.documentViewId).map((v) => [v.id, v]));
+  for (const visit of tab.records) {
+    const first = visit.documentViewId && documents.get(visit.documentViewId);
+    if (first) rememberView(first, tab);
+    rememberView(visit, tab);
+  }
+}
+
 // Resolve each entry before applying any filters. Only the tab ID joins browser views, never the IP.
-function classify(records: Visit[], directory: NetworkDirectory | null, secret: string) {
+function classify(records: Visit[], directory: NetworkDirectory | null, secret: string, places: CityDirectory | "capture" | null) {
   const tabs = new Map<string, Tab>();
   const connections = new Map<string, Connection>();
   const automation = new Map<string, boolean>();
@@ -89,29 +103,31 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
     if (!automation.has(agent)) automation.set(agent, reportedAutomation(agent));
     return automation.get(agent)!;
   }
-  // Index each document’s first view. A retry can reach the store after a subsequent page in the same document.
+  // Only order views within their own tab. The activity log and pagination
+  // continue to use the actual server receipt times.
   const ordered = records.slice().reverse().map((visit) => {
     const trafficKind = dashboardTraffic(visit, isAutomated);
     const sessionId = trafficGroup(trafficKind) === "browser" ? visitUuid(visit.sessionId) : null;
-    const tab: Tab | undefined = sessionId ? tabs.get(sessionId) ?? { paths: [], previous: null, byPath: new Map(), documents: new Map(), views: new Map() } : undefined;
+    const tab: Tab | undefined = sessionId ? tabs.get(sessionId) ?? { records: [], paths: [], previous: null, byPath: new Map(), views: new Map() } : undefined;
     if (tab && sessionId) {
       tabs.set(sessionId, tab);
-      if (!visit.documentViewId) tab.documents.set(visit.id, visit);
+      tab.records.push(visit);
     }
     return { visit, sessionId, trafficKind, tab };
   });
+  for (const tab of tabs.values()) indexTab(tab);
   return ordered.map(({ visit, sessionId, trafficKind, tab }) => {
-    if (tab && visit.documentViewId) {
-      const first = tab.documents.get(visit.documentViewId);
-      if (first) rememberView(first, tab);
-    }
-    const { entry, position } = tab ? rememberView(visit, tab) : { entry: getEntry(visit, tab), position: null };
+    const { entry, position } = tab?.views.get(visit.id) ?? { entry: getEntry(visit, tab), position: null };
     const ip = lookupAddress(visit.ip);
     let connection = ip ? connections.get(ip) : undefined;
     if (ip) {
       if (!connection) {
         const publicIp = isPublicAddress(ip);
-        connection = { key: addressKey(ip, secret), publicIp, network: publicIp ? directory?.lookup(ip) ?? null : null, count: 0 };
+        connection = {
+          key: addressKey(ip, secret), publicIp, count: 0,
+          network: publicIp ? directory?.lookup(ip) ?? null : null,
+          location: publicIp && places !== "capture" ? places?.lookup(ip) ?? null : null,
+        };
         connections.set(ip, connection);
       }
       connection.count++;
@@ -120,11 +136,13 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
     const flags = visit.proxyFlags ?? [];
     const proxy = flags.includes("tor") ? "Tor exit" : flags.includes("vpn") ? "VPN" : flags.length ? "Proxy" : null;
     const network = route?.operator ?? (route?.asn ? `AS${route.asn}` : null);
+    const place = places === "capture" ? visit : connection?.location;
     return {
       ...visit, ip, sessionId,
       tab, position,
       connection, entry, network,
       type: proxy ?? route?.type ?? null,
+      business: !proxy && route?.type === "Business" && route.asn && !route.alternateAsn ? route.operator : null,
       asn: route?.asn ?? null,
       source: entry?.source ?? "entry unavailable",
       sourceKey: entry?.sourceKey ?? "unknown",
@@ -132,7 +150,8 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
       ref: entry?.ref ?? null,
       campaign: entry?.campaign ?? null,
       organization: entry?.organization ?? null,
-      place: placeOf(visit),
+      place: place ? locationLabel(place) : "unknown",
+      placeCountry: place?.country ?? null,
       page: visit.path,
       trafficKind,
       trafficLabel: !visit.traffic && (trafficKind === "bot" || trafficKind === "preview")
@@ -141,6 +160,25 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
   }).reverse();
 }
 type ClassifiedVisit = ReturnType<typeof classify>[number];
+
+// Collapse identical estimates across the entire filtered period before
+// pagination. The map gets counts, never a list of IPs or individual events.
+export type PlacePoint = [place: string, latitude: number, longitude: number, count: number];
+
+function placePoints(visits: ClassifiedVisit[], local: boolean) {
+  const points = new Map<string, PlacePoint>();
+  for (const visit of visits) {
+    if (!visit.connection?.publicIp) continue;
+    const point = local ? visit.connection.location?.coordinates : captureEstimate(visit)?.coordinates;
+    if (!point) continue;
+    const { latitude, longitude } = point;
+    const key = `${latitude}:${longitude}:${visit.place}`;
+    const existing = points.get(key);
+    if (existing) existing[3]++;
+    else points.set(key, [visit.place, latitude, longitude, 1]);
+  }
+  return [...points.values()].sort((a, b) => b[3] - a[3] || a[0].localeCompare(b[0]));
+}
 
 function recentView({ tab, connection, ...visit }: ClassifiedVisit) {
   const position = visit.position ?? 1;
@@ -152,6 +190,7 @@ function recentView({ tab, connection, ...visit }: ClassifiedVisit) {
     address: connection?.key ?? null,
     addressViews: connection?.count ?? 0,
     publicIp: connection?.publicIp ?? false,
+    localEstimate: connection?.location ?? null,
     networkSource: connection?.network?.source ?? null,
     privateRelay: connection?.network?.type === "iCloud Private Relay",
     alternateAsn: connection?.network?.alternateAsn ?? null,
@@ -166,7 +205,7 @@ type Day = { label: string; visits: RecentVisit[] };
 function matchesSearch(visit: ClassifiedVisit, query: string) {
   const fields = [visit.network, visit.type, visit.asn && `AS${visit.asn}`, visit.organization, visit.ref,
     visit.entry?.referrer, visit.entry?.utmSource, visit.entry?.utmMedium, visit.campaign, visit.source, visit.path,
-    visit.landing, visit.place, visit.country, visit.referrer, visit.trafficLabel];
+    visit.landing, visit.place, visit.placeCountry, visit.referrer, visit.trafficLabel];
   return fields.some((value) => value && value.toLowerCase().includes(query));
 }
 
@@ -177,7 +216,7 @@ function breakdown(visits: ClassifiedVisit[], key: BreakdownKey, selected?: stri
     if (!label) continue;
     let row = counts.get(label);
     if (!row) {
-      row = { count: 0, icon: key === "source" ? visit.sourceKey : key === "place" ? visit.country : null, entries: new Set() };
+      row = { count: 0, icon: key === "source" ? visit.sourceKey : key === "place" ? visit.placeCountry : null, entries: new Set() };
       counts.set(label, row);
     }
     row.count++;
@@ -190,8 +229,10 @@ function breakdown(visits: ClassifiedVisit[], key: BreakdownKey, selected?: stri
   return shown.map(([label, { icon, count, entries }]) => ({ label, icon, count, arrivals: entries.size, share: count / top, active: label === selected }));
 }
 
-export function buildDashboard(records: Visit[], filters: Filters, now: number, after: string | null, directory: NetworkDirectory | null, secret: string) {
-  const visits = classify(records, directory, secret);
+export function buildDashboard(records: Visit[], filters: Filters, now: number, after: string | null,
+  directory: NetworkDirectory | null, secret: string, cities: CityDirectory | null = null) {
+  const local = filters.geo === "dbip";
+  const visits = classify(records, directory, secret, local ? cities : "capture");
   const todayKey = dayKey.format(now);
   const yesterday = new Date(todayKey + "T12:00:00Z");
   const yesterdayKey = dayKey.format(yesterday.getTime() - DAY);
@@ -202,9 +243,12 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
 
   // Count siblings against the other selected dimensions. Send only the leading rows to the browser.
   const selected = breakdownKeys.filter((key) => filters[key]);
+  // Earlier place links omitted the region. Honor those only when the label
+  // isn't itself a current place, or a city with a missing region absorbs its neighbors.
+  const legacyPlace = !local && filters.place && !visits.some((visit) => visit.place === filters.place);
   function matches(v: ClassifiedVisit, skip?: BreakdownKey) {
     return selected.every((key) => key === skip || v[key] === filters[key]
-      || (key === "place" && placeOf(v, false) === filters.place));
+      || (legacyPlace && key === "place" && locationLabel({ city: v.city, region: null, country: v.country }) === filters.place));
   }
   const trafficRows = candidates.filter((visit) => matches(visit));
   const byTraffic = candidates.filter((v) => matchesTraffic(v.trafficKind, filters.traffic));
@@ -231,10 +275,10 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
   if (!Object.hasOwn(TRAFFIC_FILTER_LABELS, current) && Object.hasOwn(TRAFFIC_LABELS, current)) {
     options.push([current, TRAFFIC_LABELS[current as TrafficKind]]);
   }
-  const active = (Object.keys(filters) as FilterKey[]).filter((key) => key !== "traffic" && key !== "period").map((key) => ({
+  const active = (Object.keys(filters) as FilterKey[]).filter((key) => key !== "traffic" && key !== "period" && key !== "section").map((key) => ({
     key,
-    label: key === "session" ? "tab session" : key === "address" ? "same IP" : filters[key]!,
-    clear: filterHref(filters, { [key]: null }),
+    label: key === "session" ? "tab session" : key === "address" ? "same IP" : key === "geo" ? "DB-IP cities" : filters[key]!,
+    clear: filterHref(filters, key === "geo" ? { geo: null, place: null } : { [key]: null }),
   }));
   return {
     filters,
@@ -249,6 +293,8 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
     knownSources: filtered.filter((v) => v.sourceKey !== "unknown").length,
     publicIps: filtered.filter((v) => v.connection?.publicIp).length,
     withNetwork: filtered.filter((v) => v.network).length,
+    placePoints: reportSection(filters) === "places" ? placePoints(filtered, local) : null,
+    cityEdition: local ? cities?.edition ?? null : null,
     reports,
     networkEdition: directory?.edition ?? null,
     typeEdition: directory?.typeEdition ?? null,
@@ -262,7 +308,7 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
       href: filterHref(filters, { traffic: value === "browser" ? null : value }),
       active: value === current,
     })),
-    clearFiltersHref: filterHref({ traffic: filters.traffic, period: filters.period }),
+    clearFiltersHref: filterHref({ traffic: filters.traffic, period: filters.period, section: filters.section }),
     updated: timeOf(now),
   };
 }
