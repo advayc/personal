@@ -14,7 +14,7 @@ const nextConfig = {
   poweredByHeader: false,
   outputFileTracingIncludes: {
     '/api/visits/lookup': ['./.visit-data/dbip-city.mmdb'],
-    '/admin': ['./.visit-data/dbip-asn.mmdb', './.visit-data/openasn.mmdb', './.visit-data/apple-relays.json'],
+    '/admin': ['./.visit-data/dbip-asn.mmdb', './.visit-data/openasn.mmdb', './.visit-data/apple-relays.json', './.visit-data/dbip-city.mmdb'],
   },
   allowedDevOrigins: ['10.0.0.225', 'localhost', '127.0.0.1'],
   experimental: {

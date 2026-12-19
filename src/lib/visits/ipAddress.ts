@@ -46,3 +46,28 @@ export function isPublicAddress(ip: string) {
   const family = familyOf(ip);
   return !NOT_PUBLIC[family].check(ip, family);
 }
+
+// Fixed-width hex makes a range comparison exact for IPv6 without converting it to a JS number.
+// Callers provide validated, unmapped IPs.
+export function addressHex(ip: string) {
+  if (!ip.includes(":")) return Buffer.from(ip.split(".").map(Number)).toString("hex");
+  const [left, right = ""] = ip.toLowerCase().split("::");
+  const hex = (part: string) => part ? part.split(":").map((field) => field.padStart(4, "0")).join("") : "";
+  const tail = hex(right);
+  return hex(left).padEnd(32 - tail.length, "0") + tail;
+}
+
+// Show the block actually matched by the city directory. Its prefix length
+// describes address space, and cannot be converted into a geographic radius.
+export function addressNetwork(value: unknown, bits: number) {
+  const ip = lookupAddress(value);
+  if (!ip) return null;
+  const hex = addressHex(ip);
+  const width = hex.length * 4;
+  if (!Number.isInteger(bits) || bits < 0 || bits > width) return null;
+  const shift = BigInt(width - bits);
+  const network = ((BigInt("0x" + hex) >> shift) << shift).toString(16).padStart(hex.length, "0");
+  const base = width === 32 ? [...Buffer.from(network, "hex")].join(".")
+    : new URL(`http://[${network.match(/.{4}/g)!.join(":")}]`).hostname.slice(1, -1);
+  return `${base}/${bits}`;
+}

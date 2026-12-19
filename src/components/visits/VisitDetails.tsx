@@ -1,11 +1,11 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FiArrowRight, FiCheck, FiCopy } from "react-icons/fi";
-import { distanceKm } from "@/components/maps/mapGeometry";
 import type { RecentVisit } from "@/lib/visits/dashboard";
 import { filterHref } from "@/lib/visits/filters";
-import type { IpLookupResult } from "@/lib/visits/ipLookup";
+import type { IpLocation, IpLookupResult } from "@/lib/visits/ipLookup";
+import { captureEstimate, locationLabel, LOCATION_SOURCES, type Estimate } from "@/lib/visits/locationEvidence";
 import { LOOKUP_PATH, NAVIGATION_LABELS } from "@/lib/visits/shared";
 import { reportedApp, SOURCE_EVIDENCE_LABELS, sourceOf } from "@/lib/visits/source";
 import styles from "@/styles/visits.module.css";
@@ -15,18 +15,34 @@ const countries = new Intl.DisplayNames(["en-CA"], { type: "region" });
 const VisitLocationMap = dynamic(() => import("@/components/maps/VisitLocationMap"), {
   loading: () => <p className={styles.quiet}>Loading map…</p>,
 });
-const locationSources = {
-  ripestat: "RIPEstat GeoLite2",
-  "maxmind-geolite": "MaxMind GeoLite City",
-  "maxmind-geoip": "MaxMind GeoIP City Plus",
-  dbip: "DB-IP City Lite",
-};
-
 function AddressLookup({ visit }: { visit: RecentVisit }) {
   const [result, setResult] = useState<IpLookupResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [mapSelection, setMapSelection] = useState<"lookup" | "capture" | "local">("lookup");
+  const [local, setLocal] = useState<IpLocation | null | undefined>(visit.localEstimate ?? undefined);
+  const [localFailed, setLocalFailed] = useState(false);
+  const { id, at } = visit;
+
+  useEffect(() => {
+    if (visit.localEstimate) return;
+    const controller = new AbortController();
+    void fetch(LOOKUP_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, at, mode: "local" }),
+      signal: AbortSignal.any?.([controller.signal, AbortSignal.timeout(12_000)]) ?? controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("City lookup unavailable");
+      const data = await response.json();
+      if (!controller.signal.aborted) setLocal(data?.localEstimate ?? null);
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setLocal(null);
+        setLocalFailed(true);
+      }
+    });
+    return () => controller.abort();
+  }, [id, at, visit.localEstimate]);
 
   async function checkAddress() {
     setPending(true);
@@ -35,7 +51,7 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
       const response = await fetch(LOOKUP_PATH, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: visit.id, at: visit.at }),
+        body: JSON.stringify({ id, at, mode: "live" }),
         signal: AbortSignal.timeout(12_000),
       });
       if (response.status === 401) {
@@ -49,7 +65,6 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
       if (!response.ok) throw new Error("Lookup failed");
       const next = await response.json() as IpLookupResult;
       setResult(next);
-      setMapSelection(next.location?.coordinates ? "lookup" : next.localEstimate?.coordinates ? "local" : visit.captureCoordinates ? "capture" : "lookup");
     } catch {
       setError("The lookup could not finish. Try again.");
     } finally {
@@ -57,25 +72,16 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
     }
   }
 
-  const { location, localEstimate, routing, registration, reverseDns, torExit } = result ?? {};
+  const { location, routing, registration, reverseDns, torExit } = result ?? {};
   const traits = location?.traits;
-  const lookupSource = location ? locationSources[location.source] : "IP location estimate";
-  const capture = visit.country && /^[A-Z]{2}$/.test(visit.country) ? {
-    country: visit.country,
-    city: visit.city,
-    region: visit.region,
-    coordinates: visit.captureCoordinates ?? null,
-    accuracyRadiusKm: null,
-  } : null;
-  const selection = !location && capture ? "capture" : mapSelection;
-  const mapLocation = selection === "capture" ? capture : selection === "local" ? localEstimate : location;
-  const mapSource = selection === "capture" ? "Vercel at capture" : selection === "local" ? locationSources.dbip : lookupSource;
-  const comparison = selection === "local" ? localEstimate : location;
-  const distances = [
-    capture?.coordinates && comparison?.coordinates && { name: "Capture and " + locationSources[comparison.source], km: distanceKm(capture.coordinates, comparison.coordinates) },
-    location?.coordinates && localEstimate?.coordinates && { name: "The two lookup estimates", km: distanceKm(location.coordinates, localEstimate.coordinates) },
-  ];
-  const place = location && [...new Set([location.city, location.region, countries.of(location.country) ?? location.country].filter(Boolean))].join(", ");
+  const lookupSource = location ? LOCATION_SOURCES[location.source] : "IP location estimate";
+  const localEstimate = result?.localEstimate ?? (location?.source === "dbip" ? location : visit.localEstimate ?? local);
+  const estimates: Estimate[] = [];
+  const capture = captureEstimate(visit);
+  if (capture) estimates.push(capture);
+  if (localEstimate) estimates.push(localEstimate);
+  if (location && location.source !== "dbip") estimates.push(location);
+  const place = location && locationLabel(location);
   const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns" | "torExit">, string, string | null][] = [
     ["location", location ? `Location · ${lookupSource}` : "Location estimate", place || null],
     ["routing", "Routing · RIPEstat", routing ? [routing.prefix, ...routing.origins.map(({ asn, holder }) => [`AS${asn}`, holder].filter(Boolean).join(" · "))].join(" / ") : null],
@@ -85,41 +91,36 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
     ["torExit", "Tor exit · current IPv4 list", torExit === true ? "Listed" : torExit === false ? "No match on current list" : result?.ip.includes(":") ? "IPv6 check unavailable" : null],
   ];
   const routeChanged = routing?.origins.length && visit.asn && !routing.origins.some(({ asn }) => asn === visit.asn);
-  const countryChanged = new Set([capture?.country, location?.country, localEstimate?.country].filter(Boolean)).size > 1;
   return (
     <div className={styles.lookup}>
-      {location && (capture || localEstimate) && (
-        <div className={styles.lookupOptions} role="group" aria-label="Map location estimate">
-          {capture && <button type="button" className={styles.chip} aria-pressed={selection === "capture"} onClick={() => setMapSelection("capture")}>At capture</button>}
-          <button type="button" className={styles.chip} aria-pressed={selection === "lookup"} onClick={() => setMapSelection("lookup")}>{lookupSource}</button>
-          {localEstimate && <button type="button" className={styles.chip} aria-pressed={selection === "local"} onClick={() => setMapSelection("local")}>{locationSources.dbip}</button>}
-        </div>
-      )}
-      {mapLocation && <VisitLocationMap key={`${result?.checkedAt}:${selection}`} location={mapLocation} source={mapSource} />}
-      {distances.map((pair) => pair && <p key={pair.name} className={pair.km >= 100 ? styles.notice : styles.quiet}>
-        {pair.name} are {pair.km < 1 ? "less than 1 km" : `about ${Math.round(pair.km).toLocaleString("en-CA")} km`} apart.
-      </p>)}
-      <p className={styles.quiet}>The dot estimates a network exit. Zoom adds map detail only. Mobile networks, VPNs and shared gateways can place it far from the visitor.</p>
+      {estimates.length > 0 && <VisitLocationMap estimates={estimates} />}
+      {localEstimate && <p className={styles.quiet}>
+        <a className="underline" href="https://db-ip.com" rel="noreferrer">DB-IP City Lite</a> · {localEstimate.dataAsOf} · local directory
+        {localEstimate.network && <> · matched block <code>{localEstimate.network}</code></>}
+      </p>}
+      {!localEstimate && local === undefined && <p className={styles.quiet} role="status">Checking the local city directory…</p>}
+      {!localEstimate && localFailed && <p className={styles.quiet} role="status">The local city check failed. Reopen this visit to retry.</p>}
+      {!estimates.length && !localFailed && local === null && <p className={styles.quiet}>No saved or local location was available for this address.</p>}
+      <p className={styles.quiet}>Pins estimate the network exit. A VPN, relay or mobile carrier can place it far from the visitor. Zoom changes map detail only.</p>
       <button type="button" className={styles.chip} disabled={pending} onClick={() => void checkAddress()}>
         {pending ? "Looking up IP…" : result ? "Refresh IP lookup" : "Look up IP"}
       </button>
+      <p className={styles.quiet}>The live lookup checks external location, routing, registry and DNS services.</p>
       <div aria-live="polite">
         {error && <p className={styles.error}>{error}</p>}
         {result && (result.public ? (
           <>
             <p className={styles.quiet}>Checked <time dateTime={new Date(result.checkedAt).toISOString()}>{new Date(result.checkedAt).toLocaleString("en-CA", { timeZone: ZONE })}</time> Toronto time.</p>
-            {countryChanged && <p className={styles.notice}>The location sources disagree on the country. Compare the estimates above.</p>}
             {Boolean(routeChanged) && <p className={styles.notice}>Current routing differs from the operator directory. The IP may have changed networks.</p>}
-            {location?.source === "dbip" && <p className={styles.quiet}>Live location unavailable. Showing the local <a className="underline" href="https://db-ip.com" rel="noreferrer">DB-IP</a> edition.</p>}
+            {location?.source === "dbip" && <p className={styles.quiet}>No live location returned. The map uses the available saved and local estimates.</p>}
             <dl className={styles.details}>
               {rows.map(([source, label, value]) => (
                 <div key={label}><dt>{label}</dt><dd>{value ?? (result.unavailable.includes(source) ? "Source unavailable" : "No record returned")}</dd></div>
               ))}
               {location?.timeZone && <div><dt>Estimated time zone</dt><dd>{location.timeZone}</dd></div>}
-              {location?.network && <div><dt>Matching location network</dt><dd>{location.network}</dd></div>}
+              {location?.network && location.source !== "dbip" && <div><dt>Matching location network</dt><dd>{location.network}</dd></div>}
               {location?.coveragePercent != null && <div><dt>IP space covered</dt><dd>{location.coveragePercent}% of the queried IP space</dd></div>}
               {location?.dataAsOf && <div><dt>Location data date</dt><dd>{location.dataAsOf}</dd></div>}
-              {localEstimate && <div><dt>DB-IP City Lite · {localEstimate.dataAsOf}</dt><dd>{[localEstimate.city, localEstimate.region, countries.of(localEstimate.country)].filter(Boolean).join(", ")}</dd></div>}
               {traits?.organization && <div><dt>IP organization · MaxMind</dt><dd>{traits.organization}</dd></div>}
               {traits?.isp && <div><dt>ISP · MaxMind</dt><dd>{traits.isp}</dd></div>}
               {traits?.domain && <div><dt>Network domain · MaxMind</dt><dd>{traits.domain}</dd></div>}
@@ -238,7 +239,7 @@ export default function VisitDetails({ visit }: { visit: RecentVisit }) {
             ["Network number", asn && `AS${asn} · ${visit.networkSource}`],
             ["Network type", visit.privateRelay ? "iCloud Private Relay · Apple" : visit.type && !proxyFlags?.length && `${visit.type} · OpenASN`],
             ["At capture · Vercel", proxyFlags?.map((flag) => proxyLabels[flag]).join(", ")],
-            ["Estimated location", visit.place],
+            ["Location at capture", locationLabel(visit)],
             ["Time zone", visit.captureTimeZone],
             ["Retained activity", address && <Link href={filterHref({ address, traffic: "all" })}>{visit.addressViews} {visit.addressViews === 1 ? "record" : "records"} from this IP</Link>],
           ]} />
@@ -246,7 +247,7 @@ export default function VisitDetails({ visit }: { visit: RecentVisit }) {
           {visit.privateRelay && <p className={styles.notice}>This IP appears in Apple’s relay list. The network and location describe the relay exit.</p>}
           {network && <p className={styles.quiet}>The operator carries the connection. Shared addresses can serve many people and don’t establish employment.</p>}
           {ip && !visit.publicIp && <p className={styles.quiet}>Private or reserved address. Public lookup is disabled.</p>}
-          {ip && visit.publicIp && <AddressLookup key={ip} visit={visit} />}
+          {ip && visit.publicIp && <AddressLookup key={`${visit.id}-${visit.at}`} visit={visit} />}
         </section>
       </div>
     </div>

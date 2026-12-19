@@ -23,6 +23,10 @@ export function visitUuid(value: unknown) {
   return typeof value === "string" && UUID_V4.test(value) ? value.toLowerCase() : null;
 }
 
+export function tabSequence(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 1_000_000 ? value : null;
+}
+
 /** Read in the browser before starting any analytics or incrementing the public counter. */
 export function browserOptsOut() {
   const privacy = navigator as Navigator & { globalPrivacyControl?: boolean };
@@ -117,6 +121,7 @@ export function landingCampaignEvidence(params: URLSearchParams) {
 export interface Visit {
   id: string;
   sessionId?: string | null;
+  sequence?: number;
   documentViewId?: string | null;
   navigation?: NavigationKind | null;
   at: number;

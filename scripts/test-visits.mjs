@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
 import { browserTraffic, dashboardTraffic, isAutomationTraffic, matchesTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
-import { tabSessionId } from "../src/lib/visits/tabSession.ts";
+import { nextTabView } from "../src/lib/visits/tabSession.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
 import { captureLocation } from "../src/lib/visits/captureLocation.ts";
 import { lookupAddress, lookupIp } from "../src/lib/visits/ipLookup.ts";
@@ -130,14 +130,23 @@ try {
     getItem: (key) => storage.get(key),
     setItem: (key, value) => storage.set(key, value),
   } });
-  const first = tabSessionId();
+  const { sessionId: first, sequence } = nextTabView();
+  assert.equal(sequence, 1);
   assert.match(first, /^[a-f0-9-]{36}$/);
   now += 29 * 60_000;
-  assert.equal(tabSessionId(), first);
+  assert.deepEqual(nextTabView(), { sessionId: first, sequence: 2 });
   now += 30 * 60_000;
-  assert.notEqual(tabSessionId(), first);
+  const rotated = nextTabView();
+  assert.notEqual(rotated.sessionId, first);
+  assert.equal(rotated.sequence, 1);
+  storage.set("portfolio-visit-session", `${first}|${now}`);
+  assert.deepEqual(nextTabView(), { sessionId: first, sequence: 1 });
+  storage.set("portfolio-visit-session", `${first}|${now}|1000000`);
+  const full = nextTabView();
+  assert.notEqual(full.sessionId, first);
+  assert.equal(full.sequence, 1);
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get() { throw new Error("disabled"); } });
-  assert.equal(tabSessionId(), undefined);
+  assert.equal(nextTabView(), undefined);
 } finally {
   Date.now = originalNow;
   if (storageDescriptor) Object.defineProperty(globalThis, "sessionStorage", storageDescriptor);

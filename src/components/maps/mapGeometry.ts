@@ -5,6 +5,7 @@ export type View = Point & { scale: number };
 export const GRID = 32;
 export const EXTENT = 8192;
 export const MAX_SCALE = 256 * 2 ** 12;
+export const COUNTRY_SCALE = 6300;
 const DEG = Math.PI / 180;
 const EARTH_KM = 6371.0088;
 const equator = 2 * Math.PI * EARTH_KM;
@@ -14,7 +15,7 @@ const wrap = (n: number, limit: number) => ((n % limit) + limit) % limit;
 // Normalized Web Mercator coordinates. Longitudes wrap, latitudes stop at the edge of the projection.
 export function project({ longitude, latitude }: Coordinates): Point {
   const lat = clamp(latitude, -85.05112878, 85.05112878) * DEG;
-  return { x: (longitude + 180) / 360, y: (1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2 };
+  return { x: (longitude + 180) / 360, y: clamp((1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2, 0, 1) };
 }
 
 function latitudeAt(y: number) {
@@ -28,9 +29,50 @@ export function distanceKm(a: Coordinates, b: Coordinates) {
 }
 
 export function limitView(view: View, size: Size): View {
-  const scale = clamp(view.scale, Math.max(size.width, size.height), MAX_SCALE);
-  const half = size.height / (2 * scale);
+  const scale = clamp(view.scale, Math.min(size.width, size.height), MAX_SCALE);
+  const half = Math.min(.5, size.height / (2 * scale));
   return { x: wrap(view.x, 1), y: clamp(view.y, half, 1 - half), scale };
+}
+
+// Exclude the largest gap around the globe. A pair on either side of the
+// date line then fits in a Pacific view instead of spanning the whole world.
+export function fitPoints(points: Point[], size: Size, spanKm = 60): View {
+  if (!points.length) return limitView({ x: .5, y: .5, scale: 0 }, size);
+  const xs = points.map(({ x }) => wrap(x, 1)).sort((a, b) => a - b);
+  let start = xs[0], gap = 1 - (xs[xs.length - 1] - start);
+  for (let i = 1; i < xs.length; i++) {
+    const distance = xs[i] - xs[i - 1];
+    if (distance > gap) {
+      gap = distance;
+      start = xs[i];
+    }
+  }
+  const ys = points.map(({ y }) => y);
+  const top = Math.min(...ys), bottom = Math.max(...ys);
+  const middle = { x: start + (1 - gap) / 2, y: (top + bottom) / 2 };
+  const width = Math.max(1, size.width - 72), height = Math.max(1, size.height - 128);
+  const scale = Math.min(centeredView(middle, size, spanKm).scale, width / (1 - gap), height / (bottom - top));
+  return limitView({ ...middle, scale }, size);
+}
+
+export type MapPoint = { point: Point; label: string; count: number };
+
+// Keep each cluster on a real estimate. Zooming splits nearby estimates,
+// while coincident estimates remain accessible from the location list.
+export function clusterPoints(points: MapPoint[], view: View, size: Size, separation: number) {
+  const groups: (Point & { count: number; indices: number[] })[] = [];
+  points.forEach(({ point, count }, index) => {
+    const { x, y } = screenPoint(point, view, size);
+    // Test visibility on the pixel grid. At the Mercator limit the projection
+    // can round a boundary point a fraction of a pixel outside the viewport.
+    if (x < -.5 || x > size.width + .5 || y < -.5 || y > size.height + .5) return;
+    const match = groups.find((p) => Math.abs(p.x - x) < separation && Math.abs(p.y - y) < separation);
+    if (match) {
+      match.indices.push(index);
+      match.count += count;
+    } else groups.push({ x, y, count, indices: [index] });
+  });
+  return groups;
 }
 
 export function centeredView(origin: Point, size: Size, spanKm: number) {
@@ -38,8 +80,8 @@ export function centeredView(origin: Point, size: Size, spanKm: number) {
   return limitView({ ...origin, scale }, size);
 }
 
-export function zoom(view: View, size: Size, factor: number, anchor = { x: 0, y: 0 }) {
-  const next = limitView({ ...view, scale: view.scale * factor }, size);
+export function zoom(view: View, size: Size, factor: number, anchor = { x: 0, y: 0 }, maxScale = MAX_SCALE) {
+  const next = limitView({ ...view, scale: Math.min(maxScale, view.scale * factor) }, size);
   const delta = 1 / view.scale - 1 / next.scale;
   return limitView({ scale: next.scale, x: view.x + anchor.x * delta, y: view.y + anchor.y * delta }, size);
 }
@@ -51,11 +93,12 @@ export function screenPoint(point: Point, view: View, size: Size) {
 
 export function visibleTiles(view: View, size: Size, grid: number) {
   const left = (view.x - size.width / (2 * view.scale)) * grid;
+  const half = Math.min(.5, size.width / (2 * view.scale));
   const top = (view.y - size.height / (2 * view.scale)) * grid;
   const side = view.scale / grid;
   const result = [];
   for (let y = Math.max(0, Math.floor(top)); y < Math.min(grid, top + size.height / side); y++) {
-    for (let x = Math.floor(left); x < left + size.width / side; x++) {
+    for (let x = Math.floor((view.x - half) * grid); x < (view.x + half) * grid; x++) {
       const column = wrap(x, grid);
       result.push({
         x: (x - left) * side, y: (y - top) * side, side,
@@ -95,4 +138,41 @@ export function radiusPath(center: Coordinates, km: number, view: View, size: Si
     previous = x;
   }
   return path;
+}
+
+// Add the spherical bounds of the provider's radius to the initial fit.
+// Without these, a comparison can crop a large circle at the map edge.
+export function estimateBounds(coordinates: Coordinates, km?: number | null) {
+  const center = project(coordinates);
+  if (!km) return [center];
+  const { latitude, longitude } = coordinates;
+  const arc = km / EARTH_KM;
+  const polar = Math.abs(latitude) * DEG + arc >= Math.PI / 2;
+  const offset = polar ? 180 : Math.asin(Math.sin(arc) / Math.cos(latitude * DEG)) / DEG;
+  const points = [center,
+    project({ latitude: latitude + arc / DEG, longitude }),
+    project({ latitude: latitude - arc / DEG, longitude }),
+    project({ latitude, longitude: longitude + offset }),
+    project({ latitude, longitude: longitude - offset }),
+  ];
+  if (polar) points.push({ ...center, x: center.x + .25 }, { ...center, x: center.x - .25 });
+  return points;
+}
+
+// The bundled world layer stores outlines as absolute SVG M/L coordinates.
+// Frame the outline without inventing a city or dropping a pin on a capital.
+export function countryView(outline: string, size: Size) {
+  const points = Array.from(outline.matchAll(/[ML](-?\d+) (-?\d+)/g), ([, x, y]) =>
+    ({ x: Number(x) / 16384, y: Number(y) / 16384 }));
+  const view = fitPoints(points, size);
+  return { ...view, scale: Math.min(COUNTRY_SCALE, view.scale) };
+}
+
+export function streetTiles(view: View, size: Size) {
+  const level = Math.round(Math.log2(view.scale / 256));
+  const grid = 2 ** level;
+  return visibleTiles(view, size, grid).map(({ id, x, y, side }) => ({
+    src: `https://tile.openstreetmap.org/${level}/${id % grid}/${Math.floor(id / grid)}.png`,
+    x, y, side,
+  }));
 }

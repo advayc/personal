@@ -1,17 +1,8 @@
 import { isIP } from "node:net";
+import { addressHex } from "./ipAddress.ts";
 
 type Range = [string, string];
 export type RelayDirectory = { date: string; ipv4: Range[]; ipv6: Range[] };
-
-// Fixed-width hex makes a range comparison exact for IPv6 without converting it to a JS number.
-// Both callers provide validated, unmapped IPs.
-function addressHex(ip: string) {
-  if (!ip.includes(":")) return Buffer.from(ip.split(".").map(Number)).toString("hex");
-  const [left, right = ""] = ip.toLowerCase().split("::");
-  const hex = (part: string) => part ? part.split(":").map((field) => field.padStart(4, "0")).join("") : "";
-  const tail = hex(right);
-  return hex(left).padEnd(32 - tail.length, "0") + tail;
-}
 
 function merge(ranges: Range[]) {
   const result: Range[] = [];

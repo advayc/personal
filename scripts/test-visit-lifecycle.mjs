@@ -88,6 +88,7 @@ test("effect replay, backgrounding and fast route changes count each visible vie
   assert.equal(b.calls[1].internal, true);
   assert.equal(new Set(b.calls.map(({ eventId }) => eventId)).size, 4);
   assert.equal(new Set(b.calls.map(({ sessionId }) => sessionId)).size, 1);
+  assert.deepEqual(b.calls.map(({ sequence }) => sequence), [1, 2, 3, 4]);
   const firstId = b.calls[0].eventId;
   assert.equal(b.calls[0].documentViewId, undefined);
   assert.deepEqual(b.calls.slice(1).map((view) => view.documentViewId), [firstId, firstId, firstId]);
@@ -97,6 +98,7 @@ test("effect replay, backgrounding and fast route changes count each visible vie
   assert.equal(b.calls.length, 5);
   assert.equal(b.calls[4].path, "/");
   assert.equal(b.calls[4].documentViewId, firstId);
+  assert.equal(b.calls[4].sequence, 5);
   b.open("/admin", false);
   assert.equal(b.window.count("pagehide"), 0);
   assert.equal(b.window.count("pageshow"), 0);
@@ -125,8 +127,24 @@ test("hidden and prerendered documents wait for activation, even on restore", (t
   b.show();
   b.show();
   assert.deepEqual(b.calls.map(({ path }) => path), ["/writing", "/writing"]);
+  assert.equal(b.calls[0].referrer, "github.com");
+  assert.equal(b.calls[0].navigation, "navigate");
+  assert.equal(b.calls[0].previousPath, undefined);
   assert.equal(b.calls[1].navigation, "restore");
   assert.equal(b.calls[0].documentViewId, undefined);
+  assert.equal(b.calls[1].documentViewId, b.calls[0].eventId);
+});
+
+test("a hidden intermediate route does not replace the last visible page", (t) => {
+  const b = browser(t);
+  b.open("/?ref=example");
+  b.document.visibilityState = "hidden";
+  b.open("/projects");
+  b.open("/writing");
+  b.show();
+  assert.deepEqual(b.calls.map(({ path, previousPath, sequence }) => [path, previousPath, sequence]), [
+    ["/", undefined, 1], ["/writing", "/", 2],
+  ]);
   assert.equal(b.calls[1].documentViewId, b.calls[0].eventId);
 });
 
@@ -148,6 +166,7 @@ test("a document stays linked only within the active tab session", (t) => {
   assert.equal(afterExpiry.refTag, undefined);
   assert.equal(next.sessionId, afterExpiry.sessionId);
   assert.equal(next.documentViewId, afterExpiry.eventId);
+  assert.deepEqual(b.calls.map(({ sequence }) => sequence), [1, 2, 1, 2]);
 });
 
 test("an opt-out clears the document pointer and skips all views while active", (t) => {
@@ -195,6 +214,7 @@ test("no document pointer without tab storage or on WebDriver views", (t) => {
   for (const call of b.calls.slice(1)) {
     assert.equal(call.documentViewId, undefined);
     assert.equal(call.sessionId, undefined);
+    assert.equal(call.sequence, undefined);
   }
 });
 

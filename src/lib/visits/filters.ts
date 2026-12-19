@@ -6,6 +6,7 @@ export const BREAKDOWNS = {
   network: "network operators",
   type: "network types",
   organization: "company referrals",
+  business: "business networks",
   ref: "shared links",
   campaign: "campaigns",
   landing: "entry pages",
@@ -15,9 +16,16 @@ export const BREAKDOWNS = {
 
 export type BreakdownKey = keyof typeof BREAKDOWNS;
 export const breakdownKeys = Object.keys(BREAKDOWNS) as BreakdownKey[];
-export const filterKeys = [...breakdownKeys, "session", "address", "q", "traffic", "period"] as const;
+export const filterKeys = [...breakdownKeys, "session", "address", "q", "traffic", "period", "section", "geo"] as const;
 export type FilterKey = (typeof filterKeys)[number];
 export type Filters = Partial<Record<FilterKey, string>>;
+
+export function reportSection(filters: Filters) {
+  const { section, organization, business, ref, campaign, landing, page, place } = filters;
+  if (section === "origins" || section === "companies" || section === "places") return section;
+  if (organization || business || ref || campaign) return "companies";
+  return landing || page || place || filters.geo ? "places" : "origins";
+}
 
 export function readFilters(params: Record<string, unknown>) {
   const filters: Filters = {};
@@ -32,6 +40,8 @@ export function readFilters(params: Record<string, unknown>) {
     if (key === "address" && !/^[a-f0-9]{32}$/.test(value)) continue;
     if (key === "traffic" && !Object.hasOwn(TRAFFIC_FILTER_LABELS, value) && !Object.hasOwn(TRAFFIC_LABELS, value)) continue;
     if (key === "period" && value !== "24h" && value !== "7d") continue;
+    if (key === "section" && value !== "origins" && value !== "companies" && value !== "places") continue;
+    if (key === "geo" && value !== "dbip") continue;
     filters[key] = key === "q" ? value.trim().slice(0, 100) : value;
   }
   return filters;
