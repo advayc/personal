@@ -38,7 +38,7 @@ export const projects: Project[] = [
     description: [],
     demo: {
       duration: 68,
-      revision: 4,
+      revision: 5,
       caption: "Review Morphy’s Opera Game, scan the board after 15…Nxd7, and play through Stockfish’s mate in two.",
       chapters: [
         { time: 0, label: "Game review" },

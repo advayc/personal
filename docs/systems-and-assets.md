@@ -27,7 +27,7 @@ The GPU retains the existing interactive Anatomy study. PID and Kalman studies r
 
 Each project has a full 1920 × 1080 H.264 movie with stereo AAC, a silent 768 × 432 hover loop, and a WebP poster in both sizes. All video runs at 60 fps. The index loads posters first. Pressing play opens the full film with sound. The Chess page has two players. The full walkthrough includes board detection and Stockfish analysis. The comparison plays separately from `public/projects/chess-tile-cnn/comparison.mp4`.
 
-The edits combine application captures, timed interactions and macOS wallpapers. Focus uses an excerpt of Madvillain’s [“All Caps”](https://madvillain.bandcamp.com/track/all-caps-2) and the cover art embedded in the owner’s 2:14 MP3. Confirm music and artwork permissions before publishing. The BetterTile walkthrough uses [“Breezy Afternoon Terrace” from Open Lo-Fi](https://github.com/btahir/open-lofi) ([CC0](https://github.com/btahir/open-lofi/blob/main/LICENSE)). The remaining films use original instrumental music. The Chess, Focus and Calendar players include chapter links.
+The edits combine application captures, timed interactions and macOS wallpapers. Focus uses an excerpt of Madvillain’s [“All Caps”](https://madvillain.bandcamp.com/track/all-caps-2) and the cover art embedded in the owner’s 2:14 MP3. Confirm music and artwork permissions before publishing. The BetterTile walkthrough uses an original electronic score. The remaining films use original instrumental music. The Chess, Focus and Calendar players include chapter links.
 
 | Project | Material in the film |
 | --- | --- |
