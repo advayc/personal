@@ -3,58 +3,106 @@ import { DemoPlayer } from "@/components/ProjectVideo";
 import styles from "./ChessCaseStudy.module.css";
 
 const root = "/projects/chess-tile-cnn";
+const source = "https://github.com/advayc/chess-classifier";
+const scanImageSizes = "(max-width: 788px) calc((100vw - 64px) / 2), 358px";
 
 export default function ChessCaseStudy() {
   return (
     <div className={styles.study}>
       <section className="project-description">
-        <h2>Reading the board, one square at a time</h2>
-        <p>Before Stockfish can search, the image has to become a position. BetterTile’s board finder searches the grayscale image for an 8 × 8 grid; a browser worker samples it into 64 tiles. BetterTile scores every tile in a single batch as empty or one of 12 piece and color combinations.</p>
-        <p>The app shows detection boxes and flags uncertain squares for review. The finder checks small shifts of the grid and lowers confidence when a square’s label changes. Pawn direction helps infer orientation; without pawns, White remains at the bottom. The player confirms the position before analysis.</p>
+        <h2>Game review with Stockfish 19</h2>
+        <p>Import a Chess.com or Lichess game by username or link, or load a PGN. Stockfish runs in a browser worker and returns up to three candidate lines. Play a different move on the board to see how the position changes, then return to the original game.</p>
+        <p>The review shows an evaluation graph, move classifications, accuracy and estimated performance ratings. Game history can also estimate Elo from your results and opponent ratings across up to 50 recent games in the same rating pool.</p>
+        <a href="https://chess.advay.ca/review?example=opera">Replay the Opera Game</a>
       </section>
       <figure className="project-demo">
         <ProjectImage
-          src={`${root}/pipeline.png`}
-          alt="Screenshot detection pipeline from input image through grayscale tiles to labeled pieces"
-          width={1280}
-          height={578}
+          src={`${root}/opera-game-review.webp`}
+          alt="BetterTile labels Paul Morphy’s queen sacrifice on b8 Brilliant in the Opera Game move list."
+          width={1600}
+          height={900}
           sizes="(max-width: 1088px) calc(100vw - 48px), 1040px"
         />
-        <figcaption>From screenshot to sampled grid to a position with detection labels.</figcaption>
+        <figcaption>Morphy’s 16.Qb8+ gives up the queen to set up mate with the rook.</figcaption>
       </figure>
       <section className="project-description">
-        <h2>What the network learns</h2>
-        <p>I trained BetterTile from scratch on rendered pieces, varying the board texture, piece size, placement, lighting and annotations. Four convolutional layers build features from each 32 × 32 tile; pooling reduces the grid before a small dense layer produces 13 class scores.</p>
-        <p>The illustration follows a real knight tile through the released model’s activations. The model runs through ONNX Runtime Web in a single-threaded WebAssembly worker.</p>
+        <h2>From screenshot to editable position</h2>
+        <p>Drop or paste a full 2D board screenshot into Position. BetterTile reads it on your device and shows the pieces it found. You can also paste FEN, load PGN or arrange the board by hand.</p>
+        <p>Review flagged squares and confirm the viewing side, whose turn it is, castling rights and en passant. Once the position is ready, step through a Stockfish line or restart the search from a move in that line.</p>
+        <a href="https://chess.advay.ca/position?example=bishop">Try the Italian Game example</a>
       </section>
-      <figure className="project-demo">
-        <ProjectImage
-          src={`${root}/architecture.png`}
-          alt="A knight tile passes through feature maps to three class probabilities"
-          width={1280}
-          height={482}
-          sizes="(max-width: 1088px) calc(100vw - 48px), 1040px"
-        />
-        <figcaption>Intermediate activations from the released model.</figcaption>
-      </figure>
+      <div className={styles.scanPair}>
+        <figure>
+          <ProjectImage
+            src={`${root}/scan-labeled.webp`}
+            alt="A green Chess.com board with detection boxes around the pieces in an Italian Game position."
+            width={560}
+            height={560}
+            sizes={scanImageSizes}
+          />
+          <figcaption>Piece labels on the uploaded board</figcaption>
+        </figure>
+        <figure>
+          <ProjectImage
+            src={`${root}/scan-decoded.webp`}
+            alt="The same Italian Game position rebuilt with blue squares and classic pieces."
+            width={560}
+            height={560}
+            sizes={scanImageSizes}
+          />
+          <figcaption>The reconstructed board ready to edit</figcaption>
+        </figure>
+      </div>
       <section className="project-description">
-        <h2>Better reads, measured on the same boards</h2>
-        <p>In the historical v0.2.0 benchmark, using Fenshot as the board finder, BetterTile read 145 of 155 labeled boards exactly; Fenshot 0.1.6 read 123. An exact read requires all 64 squares to match. BetterTile flagged all 10 incorrect reads for review.</p>
-        <p>On an Apple M3, its median paired warm full scan was 2.84× faster using the same board-finding algorithm. This is a historical comparison, not a timing result for the current finder; the timings exclude image decode, model startup, rendering and Stockfish.</p>
-        <p>The app now uses BetterTile’s own finder. On the same 155 boards in a Node CPU accuracy test, 106 were exact without flags and 40 more were exact with flags; nine were wrong and all nine were flagged. All 25 non-board images were rejected. This test measured accuracy only.</p>
+        <h2>The BetterTile 0.4 reader</h2>
+        <p>The board finder checks for seven evenly spaced grid lines on each axis, then samples the 64 squares at 32 × 32 pixels each. The new model uses the rest of the board as context for each square. A second model helps with low-confidence reads, and a separate network reads the printed coordinates to help infer the viewing side.</p>
+        <p>I trained the piece classifiers in PyTorch on 90,112 rendered boards and 589,824 individual squares. They run in the browser through ONNX Runtime Web. The reader checks four slightly shifted crops when a square is ambiguous.</p>
+        <a href={`${source}/tree/main/packages/bettertile`}>Reader source and model weights</a>
+      </section>
+      <section className="project-description">
+        <h2>Accuracy and scan time</h2>
+        <table className={styles.benchmarks}>
+          <caption>Paired grayscale test on 6,144 rendered screenshots</caption>
+          <thead>
+            <tr>
+              <th scope="col">Measurement</th>
+              <th scope="col">Version 0.3</th>
+              <th scope="col">Version 0.4</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">All 64 squares correct</th>
+              <td>4,705</td>
+              <td>6,136</td>
+            </tr>
+            <tr>
+              <th scope="row">All squares and viewing side correct</th>
+              <td>4,556</td>
+              <td>6,085</td>
+            </tr>
+            <tr>
+              <th scope="row">Median warm scan</th>
+              <td>766.34 ms</td>
+              <td>9.82 ms</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>The test used familiar artwork. On an Apple M3, the median paired speedup was <strong>70.7×</strong>. The timer covers grid finding, sampling, classification and retries. It starts from a grayscale image and ends before orientation.</p>
+        <p>On 156 positions rendered in Chrome, the warmed browser worker was <strong>25.6×</strong> faster by the median of paired times, including decoding, resizing and orientation. It read every square correctly on 152 boards, up from 129. After tall pieces were fitted inside their squares, a replay got all 156 placements right. Five still needed orientation correction.</p>
+        <a href={`${source}/tree/main/docs/vision/v4`}>Benchmark methods and results</a>
+      </section>
+      <section className="project-description">
+        <h2>Three readers on the original benchmark</h2>
+        <p>On the historical 155-board set, Fenshot 0.1.6 read 123 boards exactly and BetterTile 0.2 read 145. BetterTile 0.4 got all 155 on a regression replay. This benchmark requires a match on all 64 squares and the viewing side.</p>
       </section>
       <DemoPlayer
-        title="BetterTile and Fenshot"
-        src={root + "/comparison.mp4?v=3"}
-        poster={root + "/comparison-poster.webp?v=3"}
-        duration={26.4}
-        caption="Four historical scans replay at one-fifth speed. Each clock stops at its recorded time."
+        title="Three-reader comparison"
+        src={`${root}/three-reader-comparison.mp4`}
+        poster={`${root}/three-reader-comparison-poster.webp`}
+        duration={25}
+        caption="Three readers scan the same four screenshots. Each clock replays a separate Apple M3 run at one-fifth speed."
       />
-      <section className="project-description">
-        <h2>Moves, accuracy and rating estimates</h2>
-        <p>Stockfish searches up to three lines for each position. The review compares the played move’s estimated win chance with the best line and assigns labels such as Book, Best, Great or Brilliant; the move labels contribute to accuracy and a rough game-rating estimate.</p>
-        <p>Game history separately estimates Elo from results and opponent ratings in up to 50 recent games in the same rating pool, using the Elo expected-score curve. It reports a 95% model range, or a one-sided bound for all wins or all losses. Chess.com games include an 18-point adjustment for White, based on <a href="https://hdsr.mitpress.mit.edu/pub/ex6vbavk/release/2">Jeffrey Rosenthal’s analysis</a>; other games use 12 points. This is a model estimate, not an official rating.</p>
-      </section>
     </div>
   );
 }

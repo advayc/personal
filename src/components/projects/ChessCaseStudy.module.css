@@ -1,8 +1,59 @@
 .study > section {
-  margin-block: 52px 24px;
+  margin-block: clamp(40px, 6vw, 56px) 24px;
 }
 
 .study a {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.scanPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2.5vw, 24px);
+  max-width: 740px;
+}
+
+.scanPair figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.benchmarks {
+  width: 100%;
+  margin-block: 20px 22px;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.benchmarks caption {
+  padding-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+
+.benchmarks th,
+.benchmarks td {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.benchmarks th:first-child {
+  text-align: left;
+}
+
+.benchmarks tbody th {
+  font-weight: 400;
+}
+
+.benchmarks :is(th, td):not(:first-child) {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
 }

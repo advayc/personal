@@ -20,7 +20,7 @@ function checkPoster(file, [width, height]) {
   assert.deepEqual(streams, [{ codec_name: "webp", width, height }], file);
 }
 
-function checkVideo(file, duration) {
+function checkVideo(file, duration, frameRate = 60) {
   const preview = duration === undefined;
   const { streams, packets } = probe(file,
     "stream=index,codec_name,width,height,pix_fmt,avg_frame_rate,duration,channels,sample_rate:packet=stream_index,pts_time",
@@ -29,21 +29,21 @@ function checkVideo(file, duration) {
   assert.ok(video, file + " must have an H.264 video track");
   assert.deepEqual([video.width, video.height], preview ? previewSize : fullSize, file);
   assert.equal(video.pix_fmt, "yuv420p", file);
-  assert.equal(video.avg_frame_rate, "60/1", file);
+  assert.equal(video.avg_frame_rate, `${frameRate}/1`, file);
 
-  // An average of 60 fps can hide gaps. Check the presentation time of every frame.
+  // An average frame rate can hide gaps. Check the presentation time of every frame.
   const times = packets.filter((p) => p.stream_index === video.index)
     .map((p) => Number(p.pts_time)).sort((a, b) => a - b);
-  assert.equal(times.length, Math.round(Number(video.duration) * 60), file);
+  assert.equal(times.length, Math.round(Number(video.duration) * frameRate), file);
   times.forEach((time, i) => {
-    assert.ok(Math.abs(time - i / 60) < 0.00001, file + " has uneven timing at frame " + i);
+    assert.ok(Math.abs(time - i / frameRate) < 0.00001, file + " has uneven timing at frame " + i);
   });
   assert.equal(streams.length, preview ? 1 : 2, file);
   if (!preview) {
     const audio = streams.find((s) => s.codec_name === "aac");
     assert.ok(audio && audio.channels === 2 && audio.sample_rate === "48000", file + " needs stereo AAC");
-    assert.equal(times.length, Math.round(duration * 60), file + " duration disagrees with the site");
-    assert.ok(Math.abs(Number(audio.duration) - duration) <= 1 / 60, file + " audio duration mismatch");
+    assert.equal(times.length, Math.round(duration * frameRate), file + " duration disagrees with the site");
+    assert.ok(Math.abs(Number(audio.duration) - duration) <= 1 / frameRate, file + " audio duration mismatch");
   }
 
   // The player needs the MP4 index before the movie data to start streaming.
@@ -78,6 +78,6 @@ for (const { slug, demo } of demos) {
 }
 
 const chess = "chess-tile-cnn/";
-frames += checkVideo(chess + "comparison.mp4", 26.4);
-checkPoster(chess + "comparison-poster.webp", fullSize);
+frames += checkVideo(chess + "three-reader-comparison.mp4", 25, 30);
+checkPoster(chess + "three-reader-comparison-poster.webp", fullSize);
 console.log(`Checked ${demos.length + 1} demos, ${demos.length} silent previews, all posters and ${frames} frames.`);

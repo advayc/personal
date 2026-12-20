@@ -8,7 +8,7 @@ import { SelectionBoxProvider } from '@/components/SelectionContext';
 import Head from "next/head";
 import VisitTracking from "@/components/VisitTracking";
 import { ADMIN_PATH, browserOptsOut } from "@/lib/visits/shared";
-import { pageUrl, SITE_NAME } from "@/lib/site";
+import { pageUrl, SITE_NAME, type ShareImage } from "@/lib/site";
 import { OPEN_HISTORY_EVENT } from "@/components/SiteHistoryTrigger";
 
 const SiteHistory = dynamic(() => import('@/components/SiteHistory'), {
@@ -19,6 +19,12 @@ const GoogleAnalytics = dynamic(() => import("@/components/GoogleAnalytics"), {
 });
 
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "";
+const siteShareImage: ShareImage = {
+  src: "/meta.png",
+  alt: "Advay Chandorkar — building things people use",
+  width: 1200,
+  height: 630,
+};
 
 function HistoryControl({ path }: { path: string }) {
   const archived = path === "/archive" || path.startsWith("/versions/");
@@ -68,13 +74,15 @@ function DeferredMonitoring() {
   );
 }
 
-export default function App({ Component, pageProps }: AppProps) {
+export default function App({ Component, pageProps }: AppProps<{ shareImage?: ShareImage }>) {
   const router = useRouter();
   const tracker = router.isReady && <VisitTracking page={router.asPath} eligible={![ADMIN_PATH, "/404", "/500", "/_error"].includes(router.pathname)} />;
   if (router.pathname === ADMIN_PATH) return <>{tracker}<Component {...pageProps} /></>;
   const archived = router.pathname === "/archive" || router.pathname.startsWith("/versions/");
   const errorPage = ["/404", "/500", "/_error"].includes(router.pathname);
   const url = pageUrl(router.asPath);
+  const shareImage = pageProps.shareImage ?? siteShareImage;
+  const shareImageUrl = pageUrl(shareImage.src);
 
   return (
     <>
@@ -88,12 +96,12 @@ export default function App({ Component, pageProps }: AppProps) {
         <meta property="og:site_name" content={SITE_NAME} />
         <meta name="twitter:card" content="summary_large_image" />
         {!errorPage && <meta name="twitter:url" content={url} />}
-        <meta key="og:image" property="og:image" content={pageUrl("/meta.png")} />
-        <meta key="og:image:width" property="og:image:width" content="1200" />
-        <meta key="og:image:height" property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="Advay Chandorkar — building things people use" />
-        <meta name="twitter:image" content={pageUrl("/meta.png")} />
-        <meta name="twitter:image:alt" content="Advay Chandorkar — building things people use" />
+        <meta key="og:image" property="og:image" content={shareImageUrl} />
+        <meta key="og:image:width" property="og:image:width" content={String(shareImage.width)} />
+        <meta key="og:image:height" property="og:image:height" content={String(shareImage.height)} />
+        <meta property="og:image:alt" content={shareImage.alt} />
+        <meta name="twitter:image" content={shareImageUrl} />
+        <meta name="twitter:image:alt" content={shareImage.alt} />
         <link rel="icon" href="/favicon.png" />
         <link rel="manifest" href="/site.webmanifest" />
         <meta name="theme-color" content="#000000" />

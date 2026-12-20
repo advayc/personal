@@ -148,11 +148,13 @@ export const getStaticPaths: GetStaticPaths = async () => ({
   fallback: false,
 });
 export const getStaticProps: GetStaticProps = async ({ params }) => {
-  const index = projects.findIndex((p) => p.slug === params?.slug);
-  if (index === -1) return { notFound: true };
+  const match = projects.find((p) => p.slug === params?.slug);
+  if (!match) return { notFound: true };
+  const { shareImage, ...project } = match;
   return {
     props: {
-      project: projects[index],
+      project,
+      ...(shareImage ? { shareImage } : {}),
     },
   };
 };

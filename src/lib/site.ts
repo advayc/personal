@@ -3,6 +3,13 @@ export const SITE_NAME = "Advay Chandorkar";
 export const HOME_TITLE = "Advay";
 export const HOME_DESCRIPTION = "Advay’s projects and writing.";
 
+export type ShareImage = {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+};
+
 /** All indexable pages use path-based URLs. Campaign tags, fragments and trailing slashes are navigation details. */
 export function pageUrl(asPath: string) {
   const path = asPath.split(/[?#]/, 1)[0].replace(/\/+$/, "");

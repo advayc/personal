@@ -1,3 +1,5 @@
+import type { ShareImage } from "./site";
+
 export type ProjectDemo = {
   duration: number;
   caption: string;
@@ -26,6 +28,7 @@ export type Project = {
   imageHeight?: number;
   thumbnailWidth?: number;
   thumbnailHeight?: number;
+  shareImage?: ShareImage;
   github: string;
 };
 
@@ -33,29 +36,35 @@ export const projects: Project[] = [
   {
     slug: "chess-tile-cnn",
     year: "2026",
-    title: "Chess Engine & BetterTile",
-    summary: "Analyze positions, review games, and read chessboard screenshots with a custom neural network.",
+    title: "BetterTile",
+    summary: "Review chess games with Stockfish 19 and turn board screenshots into editable positions in your browser.",
     description: [],
     demo: {
       duration: 68,
-      revision: 5,
-      caption: "Review Morphy’s Opera Game, scan the board after 15…Nxd7, and play through Stockfish’s mate in two.",
+      revision: 6,
+      caption: "Review Morphy’s Opera Game, compare Stockfish’s lines, then scan a screenshot after 15…Nxd7 and play the mate in two.",
       chapters: [
-        { time: 0, label: "Game review" },
+        { time: 0, label: "Import and review" },
         { time: 12.3, label: "Accuracy" },
-        { time: 19.3, label: "Best moves" },
-        { time: 35.7, label: "Board scan" },
-        { time: 47.4, label: "Position setup" },
+        { time: 19.3, label: "Compare lines" },
+        { time: 35.7, label: "Scan a screenshot" },
+        { time: 47.4, label: "Confirm position" },
         { time: 53, label: "Mate in two" },
       ],
     },
-    stack: "PyTorch · ONNX · WebAssembly · TypeScript",
+    shareImage: {
+      src: "/projects/chess-tile-cnn/share-card.png",
+      alt: "BetterTile. Chess analysis in your browser, beside a knight drawn in text.",
+      width: 1200,
+      height: 630,
+    },
+    stack: "TypeScript · Next.js · Stockfish · PyTorch · ONNX Runtime Web",
     url: "https://chess.advay.ca/",
-    urlLabel: "open the app",
+    urlLabel: "open BetterTile",
     github: "https://github.com/advayc/chess-classifier",
     links: [
-      { label: "classifier npm package", href: "https://www.npmjs.com/package/@advayc/chess-tile-cnn" },
-      { label: "model on Hugging Face", href: "https://huggingface.co/advaycc/bettertile-chess-classifier" },
+      { label: "technical report (PDF)", href: "https://chess.advay.ca/docs/bettertile-report.pdf" },
+      { label: "app on npm", href: "https://www.npmjs.com/package/@advayc/chess-engine" },
     ],
   },
   {
