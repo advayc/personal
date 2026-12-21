@@ -92,6 +92,38 @@ export const projects: Project[] = [
     github: "https://github.com/advayc/focus",
   },
   {
+    slug: "ib-psychology",
+    year: "2026",
+    title: "IB Psychology",
+    summary: "A classroom app that lets instructors pair students and swap partners in real time.",
+    description: [
+      "I built this for an IB Psychology seminar on schizophrenia. Students scan a QR code and enter their names. Once two people join the lobby, the instructor can start a round from the admin dashboard. Each phone shows a partner and a question to discuss.",
+      "The instructor can swap two students without changing the question, or reshuffle the whole class and move to the next of six prompts.",
+    ],
+    demo: {
+      duration: 40.8,
+      caption: "Watch the admin dashboard and Maya’s phone update side by side during a four-person sample session.",
+      chapters: [
+        { time: 0, label: "Join the lobby" },
+        { time: 8.4, label: "Start a round" },
+        { time: 14.4, label: "Change a pair" },
+        { time: 21.6, label: "Switch partners" },
+        { time: 27, label: "Reset session" },
+        { time: 32.4, label: "Study guide" },
+      ],
+    },
+    shareImage: {
+      src: "/projects/ib-psychology/share.png",
+      alt: "IB Psychology. The instructor’s pairings and a student’s discussion prompt.",
+      width: 1200,
+      height: 630,
+    },
+    stack: "React · Vite · Neon Postgres",
+    url: "https://psych.advay.ca/",
+    urlLabel: "open the seminar",
+    github: "https://github.com/advayc/psychproj",
+  },
+  {
     slug: "wrapped",
     year: "2026",
     title: "wrapped",

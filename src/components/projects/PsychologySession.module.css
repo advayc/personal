@@ -1,0 +1,52 @@
+.details section {
+  margin-top: 42px;
+}
+
+.details a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+}
+
+.actions {
+  display: flex;
+  gap: clamp(12px, 4vw, 28px);
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.actions button {
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.actions button:hover,
+.actions button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.screens {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.screens figcaption {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 620px) {
+  .screens {
+    grid-template-columns: 1fr;
+  }
+
+  .actions button {
+    font-size: 13px;
+  }
+}
