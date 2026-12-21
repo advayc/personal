@@ -8,6 +8,7 @@ import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
 const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
+const PsychologySession = dynamic(() => import("@/components/projects/PsychologySession"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
 const GqAtlasShowcase = dynamic(() => import("@/components/projects/GqAtlasShowcase"));
 const GqAtlasDetails = dynamic(() => import("@/components/projects/GqAtlasDetails"));
@@ -64,6 +65,7 @@ export default function ProjectPage({ project }: { project: Project }) {
             {project.description.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
+            {project.slug === "ib-psychology" && <PsychologySession />}
             {project.stack && (
               <div className="built-with">
                 <span>built with</span>

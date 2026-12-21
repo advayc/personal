@@ -27,12 +27,13 @@ The GPU retains the existing interactive Anatomy study. PID and Kalman studies r
 
 Each project has a full 1920 × 1080 H.264 movie with stereo AAC, a silent 768 × 432 hover loop, and a WebP poster in both sizes. These walkthroughs and loops run at 60 fps. The index loads posters first. Pressing play opens the full film with sound. The BetterTile case study also plays the original 30 fps three-reader comparison from `public/projects/chess-tile-cnn/three-reader-comparison.mp4`.
 
-The edits combine application captures, timed interactions and macOS wallpapers. Focus uses an excerpt of Madvillain’s [“All Caps”](https://madvillain.bandcamp.com/track/all-caps-2) and the cover art embedded in the owner’s 2:14 MP3. Confirm music and artwork permissions before publishing. The BetterTile walkthrough uses an original electronic score. The remaining films use original instrumental music. The BetterTile walkthrough, Focus and Calendar players include chapter links.
+The edits combine application captures, timed interactions and macOS wallpapers. Focus uses an excerpt of Madvillain’s [“All Caps”](https://madvillain.bandcamp.com/track/all-caps-2) and the cover art embedded in the owner’s 2:14 MP3. Confirm music and artwork permissions before publishing. The BetterTile walkthrough uses an original electronic score. The remaining films use original instrumental music. The BetterTile, Focus, IB Psychology and Calendar players include chapter links.
 
 | Project | Material in the film |
 | --- | --- |
 | Focus | A sample session pairs a captured Reddit connection error with the native Messages shield and alert. The song starts at 0:00 and pauses for one second at 0:24. The volume slider moves from 65% to 22%, then to 70%. Option–↑ raises it to 75%. Playback jumps to 1:37 and back to 0:10 when the slider is released. The shortcut cues use the app’s defaults. The timer and weekly history use demo data. No live block was started. |
 | BetterTile | The 68-second walkthrough reviews the Opera Game, compares 6…Nf6 with 6…Qf6, and analyzes a screenshot after 15…Nxd7 to find mate in two. The review search runs at 3× speed. The 25-second comparison shows BetterTile 0.4, BetterTile 0.2 and Fenshot 0.1.6 on four historical screenshots. Separate Apple M3 timings replay at one-fifth speed. [Comparison source and notes](https://github.com/advayc/chess-classifier/tree/ecdd996101e4a5cf2ff2e3966fd47636b4400fa0/scripts/vision/films#landing-page-comparison) |
+| IB Psychology | The [seminar app](https://github.com/advayc/psychproj/tree/0111eedeb55fb7f95aa84b10460b2c9294cd762b) ran locally with four fictional students and an instructor. The API handlers used a private PostgreSQL database through a local driver. The split screen preserves the delay between each admin action and the student’s next poll. The QR code points to the public activity page. The recording used no production data. |
 | Wrapped | The Go report template with synthetic messages. No Messages database is used. |
 | Seva Eats | Guest and volunteer app captures with example requests, plus the request form rendered from the web project. |
 | GQ Atlas | The project's UI and map renderer with a Toronto temperature series and a rotating precipitation globe. |
@@ -54,6 +55,7 @@ Static images keep project previews available when demos go offline. The origina
 | --- | --- |
 | BetterTile | The review still shows Morphy’s 16.Qb8+ in the redesigned app. The two scan stills come from the complete Italian Game scan. The preview loop and its posters use the Opera Game walkthrough. The link preview uses the app’s published social card. [Release assets](https://github.com/advayc/chess-classifier/tree/ecdd996101e4a5cf2ff2e3966fd47636b4400fa0/public) |
 | 67 detector | Two photographs supplied by Advay; original laptop photo and TOK presentation photo |
+| IB Psychology | Eight crops from the December 2026 sample session show the instructor and student views at the start, after a swap, in round two and after a reset. The posters and share card use the app icon, captured pairings and an original teal background. |
 | Wrapped | Actual HTML template from `advayc/wrapped/cmd/imsgwrap/main.go`, rendered with explicitly labeled synthetic sample data; no Messages database accessed |
 | Seva Eats | Live onboarding at `https://sevaeats.vercel.app/`, mobile viewport |
 | GFSS Calendar | Live calendar at `https://clubs.advay.ca/calendar` |
