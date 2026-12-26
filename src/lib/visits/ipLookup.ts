@@ -10,7 +10,7 @@ const RIPESTAT = "https://stat.ripe.net/data";
 const BOOTSTRAP_MS = 24 * 60 * 60 * 1000;
 const TOR_LIST = "https://check.torproject.org/torbulkexitlist";
 
-export type LookupSource = "location" | "maxmind" | "routing" | "registration" | "reverseDns" | "torExit";
+type LookupSource = "location" | "maxmind" | "routing" | "registration" | "reverseDns" | "torExit";
 export interface IpLocation {
   source: "ripestat" | "maxmind-geolite" | "maxmind-geoip" | "dbip";
   country: string;

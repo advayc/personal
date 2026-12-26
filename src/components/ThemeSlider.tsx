@@ -1,5 +1,5 @@
 import { useId, type CSSProperties } from "react";
-export const themes = ["black", "gray", "cream", "white"] as const;
+const themes = ["black", "gray", "cream", "white"] as const;
 export type Background = (typeof themes)[number];
 export default function ThemeSlider({
   value,

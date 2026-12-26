@@ -328,3 +328,17 @@ test("pagination retains filters and totals, bounds journeys, and isolates autom
   assert.equal(report(rows, { traffic: "verified_ai" }).total, 1);
   assert.equal(report(rows, { traffic: "unknown" }).total, 1);
 });
+
+test("Toronto reports include the full local day across both clock changes", () => {
+  for (const [midnight, nextMidnight] of [
+    ["2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z"],
+    ["2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z"],
+  ]) {
+    const start = Date.parse(midnight);
+    const end = Date.parse(nextMidnight);
+    const records = [end - 1, start + 2 * 3_600_000, start, start - 1].map((at, i) => visit(i, { at }));
+    const data = buildDashboard(records, { period: "7d" }, end - 1, null, null, secret);
+    assert.equal(data.today, 3);
+    assert.deepEqual(data.days.map(day => [day.label, day.visits.length]), [["today", 3], ["yesterday", 1]]);
+  }
+});

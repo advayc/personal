@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 export default function ProjectImage({
+  id,
   src,
   alt,
   sizes,
@@ -13,6 +14,7 @@ export default function ProjectImage({
   priority = false,
   animated = false,
 }: {
+  id?: string;
   src: string;
   alt: string;
   sizes: string;
@@ -39,6 +41,7 @@ export default function ProjectImage({
   return (
     <>
       <button
+        id={id}
         className={`project-image-zoom ${className || ""}`}
         ref={opener}
         type="button"

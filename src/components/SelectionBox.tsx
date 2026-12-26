@@ -1,29 +1,43 @@
-import React from 'react';
-import { useSelectionBox } from './SelectionContext';
-import { useTerminal } from './TerminalContext';
+import { useEffect, useRef } from 'react';
 
-const SelectionBox: React.FC = () => {
-  const selectionBox = useSelectionBox();
-  const { isTerminalOpen } = useTerminal();
+export default function SelectionBox() {
+  const box = useRef<HTMLDivElement>(null);
 
-  if (isTerminalOpen || !selectionBox.isSelecting || selectionBox.width === 0 || selectionBox.height === 0) {
-    return null;
-  }
+  useEffect(() => {
+    const overlay = box.current!;
+    const terminals = document.getElementsByClassName('terminal-container');
+    let drag: AbortController | undefined;
 
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        left: `${selectionBox.left}px`,
-        top: `${selectionBox.top}px`,
-        width: `${selectionBox.width}px`,
-        height: `${selectionBox.height}px`,
-        backgroundColor: 'rgba(var(--accent-color-rgb), 0.06)',
-        border: '1px solid rgba(var(--accent-color-rgb), 0.3)',
-        pointerEvents: 'none',
-      }}
-    />
-  );
-};
+    function stop() {
+      drag?.abort();
+      overlay.hidden = true;
+    }
 
-export default SelectionBox;
+    function start(event: MouseEvent) {
+      if (event.button !== 0 || terminals.length) return;
+      if (event.target instanceof Element && event.target.closest('a, button, input, textarea, select, dialog')) return;
+      stop();
+      drag = new AbortController();
+      const { signal } = drag;
+      const { clientX: x, clientY: y } = event;
+      window.addEventListener('mousemove', ({ clientX, clientY }) => {
+        overlay.style.left = Math.min(x, clientX) + 'px';
+        overlay.style.top = Math.min(y, clientY) + 'px';
+        overlay.style.width = Math.abs(x - clientX) + 'px';
+        overlay.style.height = Math.abs(y - clientY) + 'px';
+        overlay.hidden = false;
+      }, { signal });
+      window.addEventListener('mouseup', stop, { signal });
+      window.addEventListener('blur', stop, { signal });
+      window.addEventListener('keydown', e => { if (e.key === 'Escape') stop(); }, { signal });
+    }
+
+    window.addEventListener('mousedown', start);
+    return () => {
+      window.removeEventListener('mousedown', start);
+      stop();
+    };
+  }, []);
+
+  return <div ref={box} className="selection-box" hidden aria-hidden />;
+}

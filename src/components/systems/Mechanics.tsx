@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  P,
-  k,
-  board,
-  box,
-  disc,
-  line,
-  screw,
-  topMatrix,
-  gearPath,
-} from "./geometry";
+import { k, board, box, disc, line, gearPath } from "./geometry";
 import { useLive, useReducedMotion } from "./useLive";
 function WatchArt(movement = false) {
   let s = `<g transform="translate(300 205)">`;

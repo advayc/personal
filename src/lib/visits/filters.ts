@@ -16,7 +16,7 @@ export const BREAKDOWNS = {
 
 export type BreakdownKey = keyof typeof BREAKDOWNS;
 export const breakdownKeys = Object.keys(BREAKDOWNS) as BreakdownKey[];
-export const filterKeys = [...breakdownKeys, "session", "address", "q", "traffic", "period", "section", "geo"] as const;
+const filterKeys = [...breakdownKeys, "session", "address", "q", "traffic", "period", "section", "geo"] as const;
 export type FilterKey = (typeof filterKeys)[number];
 export type Filters = Partial<Record<FilterKey, string>>;
 

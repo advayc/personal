@@ -1,629 +1,157 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useReducer, useRef, type ComponentProps } from 'react';
 import { FaGithub, FaLinkedin, FaGlobe } from 'react-icons/fa';
+import Image from 'next/image';
+import { blank, displayUrl, resolveUrl, restoreTabs, savedTabs, updateTabs } from '@/lib/browserTabs';
+import WindowTitleBar from './WindowTitleBar';
 
-interface Tab {
-  id: string;
-  url: string;
-  title: string;
-  isActive: boolean;
-  favicon?: string;
+const toolbar = {
+  backgroundImage: 'repeating-linear-gradient(0deg, rgba(255,255,255,0.35), rgba(255,255,255,0.35) 1px, rgba(238,238,238,0.35) 1px, rgba(238,238,238,0.35) 3px), linear-gradient(to bottom, #efefef, #d3d3d3)',
+};
+
+const defaultBookmarks = [
+  { title: 'advay.ca', barTitle: 'advay.ca', Icon: FaGlobe, url: 'https://advay.ca', favicon: 'https://www.google.com/s2/favicons?domain=advay.ca&sz=32' },
+  { title: 'github', barTitle: 'github.com/advayc', Icon: FaGithub, url: 'https://github.com/advayc', favicon: 'https://www.google.com/s2/favicons?domain=github.com&sz=32' },
+  { title: 'linkedin', barTitle: 'LinkedIn', Icon: FaLinkedin, url: 'https://www.linkedin.com', favicon: 'https://www.google.com/s2/favicons?domain=linkedin.com&sz=32' },
+];
+
+function historyButton(enabled: boolean) {
+  return `w-7 h-7 rounded border ${
+    enabled
+      ? 'bg-gradient-to-b from-[#fafafa] to-[#e0e0e0] border-[#999] hover:from-[#f4f4f4] hover:to-[#dcdcdc] active:from-[#d8d8d8] active:to-[#c8c8c8] text-[#333]'
+      : 'bg-[#e8e8e8] border-[#ccc] cursor-not-allowed text-[#999]'
+  } flex items-center justify-center text-base font-bold leading-none`;
 }
 
-interface Bookmark {
-  title: string;
-  url: string;
-  favicon?: string;
+function readSaved(key: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
 }
 
-interface HistoryEntry {
-  url: string;
-  title: string;
-  timestamp: number;
-  favicon?: string;
+function readBookmarks(): { url: string; title: string; favicon?: string }[] {
+  const saved = readSaved('ie-bookmarks');
+  if (!Array.isArray(saved)) return defaultBookmarks;
+  return saved.filter(item => typeof item?.title === 'string' && typeof item.url === 'string'
+    && (!item.favicon || typeof item.favicon === 'string'));
 }
 
-interface InternetProps {
-  onClose?: () => void;
-  onMinimize?: () => void;
-  onToggleMaximize?: () => void;
-  // Allow parent container to start a drag when the titlebar is grabbed
-  onDragHandlePointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
-}
+type InternetProps = Omit<ComponentProps<typeof WindowTitleBar>, 'children'> & { focused: boolean };
 
-export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePointerDown }: InternetProps) {
-  const [tabs, setTabs] = useState<Tab[]>([{ 
-    id: '1', 
-    url: 'https://apple.com', 
-    title: 'Apple', 
-    isActive: true, 
-    favicon: 'https://www.google.com/s2/favicons?domain=apple.com&sz=32' 
-  }]);
-  const [currentUrl, setCurrentUrl] = useState('https://apple.com');
-  const [urlInput, setUrlInput] = useState('apple.com');
-  const [isLoading, setIsLoading] = useState(false);
-  const [canGoBack, setCanGoBack] = useState(false);
-  const [canGoForward, setCanGoForward] = useState(false);
-  const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
-  const [navigationIndex, setNavigationIndex] = useState(-1);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [retryCount, setRetryCount] = useState(0);
-  const [lastError, setLastError] = useState<string | null>(null);
-  
+export function Internet({ focused, ...props }: InternetProps) {
+  const { onClose } = props;
+  const [state, dispatch] = useReducer(updateTabs, null, () => restoreTabs(readSaved('ie-tabs')));
+  const { tabs, activeId } = state;
+  const active = tabs.find(tab => tab.id === activeId)!;
+  const { url: currentUrl, title } = active.pages[active.index];
+  const canGoBack = active.index > 0;
+  const canGoForward = active.index + 1 < active.pages.length;
+  const [bookmarks] = useState(readBookmarks);
+  const [revision, refresh] = useReducer(n => n + 1, 0);
+  const [loaded, setLoaded] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const frameKey = JSON.stringify([activeId, active.index, currentUrl, revision]);
+  const isLoading = currentUrl !== blank && loaded !== frameKey && !failed;
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
-  // Helper to map a canonical external URL to our local proxy endpoint
-  const toProxy = (u: string) => `/api/proxy?url=${encodeURIComponent(u)}`;
-  const isProxied = (u: string) => typeof u === 'string' && (u.startsWith('/api/proxy?url=') || u.includes('/api/proxy?url='));
-  const unwrapProxied = (u: string) => {
+  useEffect(() => {
     try {
-      if (u.startsWith('/api/proxy?url=')) {
-        const raw = decodeURIComponent(u.replace('/api/proxy?url=', ''));
-        return raw;
-      }
-      // absolute same-origin URLs
-      const parsed = new URL(u, window.location.origin);
-      if (parsed.pathname === '/api/proxy' && parsed.searchParams.get('url')) {
-        return parsed.searchParams.get('url') as string;
-      }
-    } catch {}
-    return u;
-  };
-
-  // Load data from localStorage on mount
-  useEffect(() => {
-    const savedBookmarks = localStorage.getItem('ie-bookmarks');
-    const savedHistory = localStorage.getItem('ie-history');
-    const savedTabs = localStorage.getItem('ie-tabs');
-
-    if (savedBookmarks) {
-      try {
-        setBookmarks(JSON.parse(savedBookmarks));
-      } catch (e) {
-        console.error('Failed to parse bookmarks:', e);
-        initializeDefaultBookmarks();
-      }
-    } else {
-      initializeDefaultBookmarks();
+      localStorage.setItem('ie-tabs', JSON.stringify(savedTabs(state)));
+    } catch {
+      // Storage can be unavailable in private windows.
     }
-
-    if (savedHistory) {
-      try {
-        setHistory(JSON.parse(savedHistory));
-      } catch (e) {
-        console.error('Failed to parse history:', e);
-      }
-    }
-
-    if (savedTabs) {
-      try {
-        const parsedTabs = JSON.parse(savedTabs);
-        setTabs(parsedTabs);
-        const activeTab = parsedTabs.find((tab: Tab) => tab.isActive);
-        if (activeTab) {
-          setCurrentUrl(activeTab.url);
-          setUrlInput(formatUrlForDisplay(activeTab.url));
-        }
-      } catch (e) {
-        console.error('Failed to parse tabs:', e);
-      }
-    }
-    
-    // Initialize with apple.com navigation
-    setTimeout(() => navigateToUrl('apple.com'), 100);
-  }, []);
-
-  const initializeDefaultBookmarks = () => {
-    // Restrict to the three requested bookmarks (also reused on the new-tab grid)
-    const defaultBookmarks: Bookmark[] = [
-      { title: 'advay.ca', url: 'https://advay.ca', favicon: 'https://www.google.com/s2/favicons?domain=advay.ca&sz=32' },
-      { title: 'github', url: 'https://github.com/advayc', favicon: 'https://www.google.com/s2/favicons?domain=github.com&sz=32' },
-      { title: 'linkedin', url: 'https://www.linkedin.com', favicon: 'https://www.google.com/s2/favicons?domain=linkedin.com&sz=32' },
-    ];
-    setBookmarks(defaultBookmarks);
-    localStorage.setItem('ie-bookmarks', JSON.stringify(defaultBookmarks));
-  };
-
-  // Save to localStorage when data changes
-  useEffect(() => {
-    localStorage.setItem('ie-bookmarks', JSON.stringify(bookmarks));
-  }, [bookmarks]);
+  }, [state]);
 
   useEffect(() => {
-    localStorage.setItem('ie-history', JSON.stringify(history));
-  }, [history]);
+    setLoaded('');
+    setFailed(false);
+    setAttempt(0);
+  }, [frameKey]);
 
   useEffect(() => {
-    localStorage.setItem('ie-tabs', JSON.stringify(tabs));
-  }, [tabs]);
+    if (!failed || attempt >= 2) return;
+    const timer = window.setTimeout(() => {
+      setFailed(false);
+      setAttempt(n => n + 1);
+    }, 1000 * (attempt + 1));
+    return () => window.clearTimeout(timer);
+  }, [failed, attempt, frameKey]);
 
-  // Format URL for display (remove protocol)
-  const formatUrlForDisplay = (url: string) => {
-    return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  };
+  function navigateToUrl(input: string) {
+    if (input.trim()) dispatch({ type: 'navigate', url: resolveUrl(input, location.origin) });
+  }
 
-  const resolveInputToUrl = (input: string) => {
-    const value = input.trim();
-    if (!value) return 'https://www.bing.com';
-    if (value === 'about:blank') return value;
+  function createNewTab(url = blank) {
+    dispatch({ type: 'open', id: crypto.randomUUID(), url });
+  }
 
-    if (value.startsWith('http://') || value.startsWith('https://')) {
-      return value;
-    }
-
-    const looksLikeDomain =
-      value.includes('localhost') ||
-      /^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/i.test(value) ||
-      /^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?(\/.*)?$/i.test(value);
-
-    if (looksLikeDomain) {
-      return `https://${value}`;
-    }
-
-    return `https://www.bing.com/search?q=${encodeURIComponent(value)}`;
-  };
-
-  // Add keyboard shortcuts
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        switch (e.key.toLowerCase()) {
-          case 'r':
-            e.preventDefault();
-            refresh();
-            break;
-          case 't':
-            e.preventDefault();
-            createNewTab();
-            break;
-          case 'w':
-            e.preventDefault();
-            const activeTab = tabs.find(tab => tab.isActive);
-            if (activeTab && tabs.length > 1) {
-              closeTab(activeTab.id);
-            }
-            break;
-          case 'l':
-            e.preventDefault();
-            urlInputRef.current?.focus();
-            urlInputRef.current?.select();
-            break;
-        }
-      }
-      
-      switch (e.key) {
-        case 'F5':
-          e.preventDefault();
-          refresh();
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!focused || e.defaultPrevented) return;
+      if (e.key === 'Escape') return onClose();
+      if (e.key === 'F5') { e.preventDefault(); return refresh(); }
+      if (!e.ctrlKey && !e.metaKey) return;
+      switch (e.key.toLowerCase()) {
+        case 'r': refresh(); break;
+        case 't': createNewTab(); break;
+        case 'w': dispatch({ type: 'close', id: activeId }); break;
+        case 'l':
+          urlInputRef.current?.focus();
+          urlInputRef.current?.select();
           break;
-        case 'Escape':
-          e.preventDefault();
-          onClose?.();
-          break;
+        default: return;
       }
-    };
+      e.preventDefault();
+    }
 
-    // Message handler for iframe communication
-    const handleMessage = (event: MessageEvent) => {
-      try {
-        if (event.data && typeof event.data === 'object') {
-          switch (event.data.type) {
-            case 'navigate':
-              if (event.data.url) {
-                console.log('Received navigation message:', event.data.url);
-                navigateToUrl(event.data.url);
-              }
-              break;
-            case 'error':
-              console.error('Iframe reported error:', event.data.message);
-              setLastError(event.data.message);
-              break;
-            case 'title':
-              if (event.data.title) {
-                setTabs(prevTabs => 
-                  prevTabs.map(tab => 
-                    tab.isActive 
-                      ? { ...tab, title: event.data.title }
-                      : tab
-                  )
-                );
-              }
-              break;
-            case 'escape':
-              onClose?.();
-              break;
-          }
-        }
-      } catch (error) {
-        console.error('Message handling error:', error);
+    function handleMessage(event: MessageEvent) {
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+      const data = event.data;
+      if (data?.type === 'navigate' && typeof data.url === 'string') navigateToUrl(data.url);
+      if (data?.type === 'title' && typeof data.title === 'string' && data.title) {
+        dispatch({ type: 'title', title: data.title });
       }
-    };
+      if (data?.type === 'escape') onClose();
+    }
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('message', handleMessage);
-    
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('message', handleMessage);
     };
-  }, [tabs, isLoading, onClose]);
-
-  const navigateToUrl = useCallback((url: string) => {
-    if (!url) return;
-    
-    // Reset retry count and error state for new navigation
-    setRetryCount(0);
-    setLastError(null);
-    
-    // If URL is already proxied, unwrap for state but keep proxied for iframe src
-    const alreadyProxied = isProxied(url);
-    if (alreadyProxied) {
-      url = unwrapProxied(url);
-    }
-
-    const fullUrl = resolveInputToUrl(url);
-
-    setIsLoading(true);
-    setCurrentUrl(fullUrl);
-    setUrlInput(formatUrlForDisplay(fullUrl));
-
-    // Update navigation history
-    const newHistory = [...navigationHistory.slice(0, navigationIndex + 1), fullUrl];
-    setNavigationHistory(newHistory);
-    setNavigationIndex(newHistory.length - 1);
-    setCanGoBack(newHistory.length > 1);
-    setCanGoForward(false);
-
-    // Update active tab
-    setTabs(prevTabs => 
-      prevTabs.map(tab => 
-        tab.isActive 
-          ? { ...tab, url: fullUrl, title: 'Loading...' }
-          : tab
-      )
-    );
-
-    // Use proxy for external URLs
-    const proxiedUrl = alreadyProxied ? (typeof window !== 'undefined' ? toProxy(fullUrl) : toProxy(fullUrl)) : toProxy(fullUrl);
-    
-    if (iframeRef.current) {
-      // If caller provided a proxied path, use that directly; else use constructed proxiedUrl
-      iframeRef.current.src = alreadyProxied ? `/api/proxy?url=${encodeURIComponent(fullUrl)}` : proxiedUrl;
-    }
-
-    // Add to history
-    const historyEntry: HistoryEntry = {
-      url: fullUrl,
-      title: 'Loading...',
-      timestamp: Date.now(),
-      favicon: `https://www.google.com/s2/favicons?domain=${new URL(fullUrl).hostname}&sz=32`
-    };
-    setHistory(prevHistory => [historyEntry, ...prevHistory.slice(0, 99)]);
-  }, [navigationHistory, navigationIndex]);
-
-  const handleIframeLoad = () => {
-    setIsLoading(false);
-    setRetryCount(0); // Reset retry count on successful load
-    setLastError(null); // Clear any previous errors
-
-    try {
-      const iframe = iframeRef.current;
-      if (iframe && iframe.contentDocument) {
-        const title = iframe.contentDocument.title || formatUrlForDisplay(currentUrl);
-        const hostname = new URL(currentUrl).hostname;
-        const favicon = `https://www.google.com/s2/favicons?domain=${hostname}&sz=32`;
-        
-        // Update tab title
-        setTabs(prevTabs => 
-          prevTabs.map(tab => 
-            tab.isActive 
-              ? { ...tab, title, favicon }
-              : tab
-          )
-        );
-        
-        // Update history entry
-        setHistory(prevHistory => 
-          prevHistory.map((entry, index) => 
-            index === 0 ? { ...entry, title, favicon } : entry
-          )
-        );
-      }
-    } catch (error) {
-      console.error('Failed to access iframe content:', error);
-      setIsLoading(false);
-    }
-  };  const handleIframeError = () => {
-    setIsLoading(false);
-    setLastError(`Failed to load: ${currentUrl}`);
-    console.error('Failed to load page:', currentUrl);
-    
-    // Auto-retry up to 2 times with a delay
-    if (retryCount < 2) {
-      console.log(`Retrying... attempt ${retryCount + 1}`);
-      setTimeout(() => {
-        setRetryCount(prev => prev + 1);
-        setIsLoading(true);
-        if (iframeRef.current) {
-          // Add cache busting parameter to force reload
-          const separator = currentUrl.includes('?') ? '&' : '?';
-          iframeRef.current.src = toProxy(currentUrl) + separator + '_retry=' + Date.now();
-        }
-      }, 1000 * (retryCount + 1)); // Exponential backoff
-    } else {
-      console.error('Max retries reached for:', currentUrl);
-    }
-  };
-
-  const goBack = () => {
-    if (canGoBack) {
-      const newIndex = navigationIndex - 1;
-      setNavigationIndex(newIndex);
-      const url = navigationHistory[newIndex];
-      setCurrentUrl(url);
-      setUrlInput(formatUrlForDisplay(url));
-      setCanGoBack(newIndex > 0);
-      setCanGoForward(true);
-      setIsLoading(true);
-      
-      if (iframeRef.current) {
-        iframeRef.current.src = toProxy(url);
-      }
-    }
-  };
-
-  const goForward = () => {
-    if (canGoForward) {
-      const newIndex = navigationIndex + 1;
-      setNavigationIndex(newIndex);
-      const url = navigationHistory[newIndex];
-      setCurrentUrl(url);
-      setUrlInput(formatUrlForDisplay(url));
-      setCanGoBack(true);
-      setCanGoForward(newIndex < navigationHistory.length - 1);
-      setIsLoading(true);
-      
-      if (iframeRef.current) {
-        iframeRef.current.src = toProxy(url);
-      }
-    }
-  };
-
-  const refresh = () => {
-    setIsLoading(true);
-    if (iframeRef.current) {
-      iframeRef.current.src = toProxy(currentUrl) + '&_t=' + Date.now();
-    }
-  };
-
-  const stopLoading = () => {
-    setIsLoading(false);
-    if (iframeRef.current) {
-      iframeRef.current.src = 'about:blank';
-    }
-  };
-
-  const createNewTab = (initialUrl: string = 'about:blank') => {
-    const normalizedUrl = initialUrl === 'about:blank' ? 'about:blank' : resolveInputToUrl(initialUrl);
-    const newTab: Tab = {
-      id: Date.now().toString(),
-      url: normalizedUrl,
-      title: normalizedUrl === 'about:blank' ? 'New Tab' : 'Loading...',
-      isActive: true,
-      favicon: normalizedUrl === 'about:blank' ? undefined : `https://www.google.com/s2/favicons?domain=${new URL(normalizedUrl).hostname}&sz=32`
-    };
-    
-    setTabs(prevTabs => [
-      ...prevTabs.map(tab => ({ ...tab, isActive: false })),
-      newTab
-    ]);
-    
-    setCurrentUrl(normalizedUrl);
-    setUrlInput(normalizedUrl === 'about:blank' ? '' : formatUrlForDisplay(normalizedUrl));
-    setIsLoading(normalizedUrl !== 'about:blank');
-
-    if (normalizedUrl !== 'about:blank') {
-      const newHistory = [...navigationHistory.slice(0, navigationIndex + 1), normalizedUrl];
-      setNavigationHistory(newHistory);
-      setNavigationIndex(newHistory.length - 1);
-      setCanGoBack(newHistory.length > 1);
-      setCanGoForward(false);
-
-      const historyEntry: HistoryEntry = {
-        url: normalizedUrl,
-        title: 'Loading...',
-        timestamp: Date.now(),
-        favicon: `https://www.google.com/s2/favicons?domain=${new URL(normalizedUrl).hostname}&sz=32`
-      };
-      setHistory(prevHistory => [historyEntry, ...prevHistory.slice(0, 99)]);
-
-      if (iframeRef.current) {
-        iframeRef.current.src = toProxy(normalizedUrl);
-      }
-    }
-  };
-
-  const closeTab = (tabId: string) => {
-    if (tabs.length === 1) return;
-    
-    const tabIndex = tabs.findIndex(tab => tab.id === tabId);
-    const isActiveTab = tabs[tabIndex].isActive;
-    
-    const newTabs = tabs.filter(tab => tab.id !== tabId);
-    
-    if (isActiveTab && newTabs.length > 0) {
-      const newActiveIndex = Math.min(tabIndex, newTabs.length - 1);
-      newTabs[newActiveIndex].isActive = true;
-      setCurrentUrl(newTabs[newActiveIndex].url);
-      setUrlInput(formatUrlForDisplay(newTabs[newActiveIndex].url));
-
-      if (newTabs[newActiveIndex].url !== 'about:blank') {
-        setIsLoading(true);
-        if (iframeRef.current) {
-          iframeRef.current.src = toProxy(newTabs[newActiveIndex].url);
-        }
-      } else {
-        setIsLoading(false);
-      }
-    }
-    
-    setTabs(newTabs);
-  };
-
-  const switchTab = (tabId: string) => {
-    const newTabs = tabs.map(tab => ({
-      ...tab,
-      isActive: tab.id === tabId
-    }));
-    
-    const activeTab = newTabs.find(tab => tab.isActive);
-    if (activeTab) {
-      setCurrentUrl(activeTab.url);
-      setUrlInput(formatUrlForDisplay(activeTab.url));
-      setTabs(newTabs);
-      
-      if (activeTab.url !== 'about:blank') {
-        setIsLoading(true);
-        if (iframeRef.current) {
-          iframeRef.current.src = toProxy(activeTab.url);
-        }
-      }
-    }
-  };
-
-  const handleUrlSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    navigateToUrl(urlInput);
-  };
-
-  const addBookmark = () => {
-    if (currentUrl && currentUrl !== 'about:blank') {
-      const activeTab = tabs.find(tab => tab.isActive);
-      const newBookmark: Bookmark = {
-        title: activeTab?.title || formatUrlForDisplay(currentUrl),
-        url: currentUrl,
-        favicon: activeTab?.favicon
-      };
-      
-      setBookmarks([...bookmarks, newBookmark]);
-    }
-  };
+  }, [activeId, focused, onClose]);
 
   return (
     <div className="w-full h-full bg-[#e9e9e9] flex flex-col overflow-hidden font-sans">
-      {/* Aqua-style window title bar with glossy traffic lights and pinstripes */}
-      <div
-        className="relative border-b border-[#a7a7a7] px-3 py-[6px] flex items-center justify-between cursor-move select-none"
-        onPointerDown={onDragHandlePointerDown}
-           style={{
-             backgroundImage:
-               'repeating-linear-gradient(0deg, rgba(255,255,255,0.4), rgba(255,255,255,0.4) 1px, rgba(240,240,240,0.4) 1px, rgba(240,240,240,0.4) 3px), linear-gradient(to bottom, #f6f6f6, #d6d6d6)'
-           }}>
-        <div className="flex items-center space-x-[6px] select-none">
-          {/* Close */}
-          <button
-            onClick={onClose}
-            onPointerDown={(e) => e.stopPropagation()}
-            aria-label="Close"
-            className="relative w-[14px] h-[14px] rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.35),inset_0_0_0_1px_rgba(0,0,0,0.45)]"
-            style={{
-              background:
-                'radial-gradient(circle at 35% 30%, #ffb3ad 0%, #ff5f56 60%, #e33d2e 100%)'
-            }}
-          >
-            <span className="absolute inset-0 rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.0) 60%)'
-                  }} />
-            {/* darker top band */}
-            <span className="absolute top-0 left-0 right-0 h-[30%] rounded-t-full"
-                  style={{
-                    background:
-                      'linear-gradient(to bottom, rgba(0,0,0,0.25), rgba(0,0,0,0))'
-                  }} />
-          </button>
-          {/* Minimize */}
-          <button
-            type="button"
-            onClick={onMinimize}
-            onPointerDown={(e) => e.stopPropagation()}
-            aria-label="Minimize"
-            className="relative w-[14px] h-[14px] rounded-full shadow-[0_2px_3px_rgba(0,0,0,0.25),inset_0_0_0_1px_rgba(0,0,0,0.4)]"
-            style={{
-              background:
-                'radial-gradient(circle at 35% 30%, #ffe0a1 0%, #ffbd2e 60%, #d79b1e 100%)'
-            }}
-          >
-            <span className="absolute inset-0 rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.0) 60%)'
-                  }} />
-            <span className="absolute top-0 left-0 right-0 h-[30%] rounded-t-full"
-                  style={{
-                    background:
-                      'linear-gradient(to bottom, rgba(0,0,0,0.2), rgba(0,0,0,0))'
-                  }} />
-          </button>
-          {/* Zoom */}
-          <button
-            type="button"
-            onClick={onToggleMaximize}
-            onPointerDown={(e) => e.stopPropagation()}
-            aria-label="Maximize"
-            className="relative w-[14px] h-[14px] rounded-full shadow-[0_2px_3px_rgba(0,0,0,0.25),inset_0_0_0_1px_rgba(0,0,0,0.4)]"
-            style={{
-              background:
-                'radial-gradient(circle at 35% 30%, #b6f0c1 0%, #27ca3f 60%, #16a42b 100%)'
-            }}
-          >
-            <span className="absolute inset-0 rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.0) 60%)'
-                  }} />
-            <span className="absolute top-0 left-0 right-0 h-[30%] rounded-t-full"
-                  style={{
-                    background:
-                      'linear-gradient(to bottom, rgba(0,0,0,0.2), rgba(0,0,0,0))'
-                  }} />
-          </button>
-        </div>
-        <div className="text-[13px] font-medium text-[#333] flex-1 text-center truncate">
-          {tabs.find(t => t.isActive)?.title || 'Internet'}
-        </div>
-        <div className="w-16" />
-      </div>
+      <WindowTitleBar {...props}>{title || 'Internet'}</WindowTitleBar>
 
-      {/* Navigation bar (thinner, Aqua toolbar with pinstripes) */}
       <div
         className="border-b border-[#a7a7a7] px-2 py-[3px]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(255,255,255,0.35), rgba(255,255,255,0.35) 1px, rgba(238,238,238,0.35) 1px, rgba(238,238,238,0.35) 3px), linear-gradient(to bottom, #efefef, #d3d3d3)'
-        }}
+        style={toolbar}
       >
         <div className="flex items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => (
             <div
               key={tab.id}
-              onClick={() => switchTab(tab.id)}
+              onClick={() => dispatch({ type: 'switch', id: tab.id })}
               className={`min-w-0 max-w-[180px] flex items-center gap-2 px-2 py-[4px] rounded border cursor-pointer text-[12px] ${
-                tab.isActive
+                tab.id === activeId
                   ? 'bg-gradient-to-b from-white to-[#ececec] border-[#9f9f9f] text-[#222]'
                   : 'bg-gradient-to-b from-[#f3f3f3] to-[#dddddd] border-[#b9b9b9] text-[#555]'
               }`}
-              title={tab.title}
+              title={tab.pages[tab.index].title}
             >
-              <span className="truncate">{tab.title || 'New Tab'}</span>
+              <span className="truncate">{tab.pages[tab.index].title || 'New Tab'}</span>
               {tabs.length > 1 && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeTab(tab.id);
+                    dispatch({ type: 'close', id: tab.id });
                   }}
                   className="w-4 h-4 rounded text-[11px] leading-none flex items-center justify-center hover:bg-[#d8d8d8]"
                   aria-label="Close tab"
@@ -638,48 +166,37 @@ export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePo
 
       <div
         className="border-b border-[#a7a7a7] px-2 py-1"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(255,255,255,0.35), rgba(255,255,255,0.35) 1px, rgba(238,238,238,0.35) 1px, rgba(238,238,238,0.35) 3px), linear-gradient(to bottom, #efefef, #d3d3d3)'
-        }}
+        style={toolbar}
       >
         <div className="flex items-center gap-2">
-          {/* Back/Forward buttons */}
           <button
-            onClick={goBack}
+            aria-label="Back"
+            onClick={() => dispatch({ type: 'move', by: -1 })}
             disabled={!canGoBack}
-            className={`w-7 h-7 rounded border ${
-              canGoBack 
-                ? 'bg-gradient-to-b from-[#fafafa] to-[#e0e0e0] border-[#999] hover:from-[#f4f4f4] hover:to-[#dcdcdc] active:from-[#d8d8d8] active:to-[#c8c8c8] text-[#333]' 
-                : 'bg-[#e8e8e8] border-[#ccc] cursor-not-allowed text-[#999]'
-            } flex items-center justify-center text-base font-bold leading-none`}
+            className={historyButton(canGoBack)}
           >
             ‹
           </button>
           <button
-            onClick={goForward}
+            aria-label="Forward"
+            onClick={() => dispatch({ type: 'move', by: 1 })}
             disabled={!canGoForward}
-            className={`w-7 h-7 rounded border ${
-              canGoForward 
-                ? 'bg-gradient-to-b from-[#fafafa] to-[#e0e0e0] border-[#999] hover:from-[#f4f4f4] hover:to-[#dcdcdc] active:from-[#d8d8d8] active:to-[#c8c8c8] text-[#333]' 
-                : 'bg-[#e8e8e8] border-[#ccc] cursor-not-allowed text-[#999]'
-            } flex items-center justify-center text-base font-bold leading-none`}
+            className={historyButton(canGoForward)}
           >
             ›
           </button>
 
-          {/* Address bar */}
-          <form onSubmit={handleUrlSubmit} className="flex-1 flex items-center">
+          <form onSubmit={e => { e.preventDefault(); navigateToUrl(urlInputRef.current!.value); }} className="flex-1 flex items-center">
             <input
               ref={urlInputRef}
               type="text"
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
+              key={frameKey}
+              defaultValue={displayUrl(currentUrl)}
               className="flex-1 px-3 py-[5px] border border-[#9c9c9c] rounded-[16px] bg-white text-[13px] font-mono text-black shadow-[inset_0_1px_0_0_#ffffff,inset_0_0_6px_rgba(0,0,0,0.05)]"
               placeholder="Search or enter URL"
               spellCheck={false}
             />
-            <button 
+            <button
               type="submit"
               className="ml-2 px-3 py-[5px] bg-gradient-to-b from-[#fafafa] to-[#e0e0e0] border border-[#999] rounded text-[13px] hover:from-[#f4f4f4] hover:to-[#dcdcdc] active:from-[#d8d8d8] active:to-[#c8c8c8]"
             >
@@ -698,46 +215,32 @@ export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePo
         </div>
       </div>
 
-      {/* Bookmarks bar */}
       <div
         className="border-b border-[#a7a7a7] px-2 py-[4px]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(255,255,255,0.35), rgba(255,255,255,0.35) 1px, rgba(238,238,238,0.35) 1px, rgba(238,238,238,0.35) 3px), linear-gradient(to bottom, #efefef, #d3d3d3)'
-        }}
+        style={toolbar}
       >
         <div className="flex items-center gap-2 overflow-x-auto">
-          {[{title: 'advay.ca', url: 'https://advay.ca'}, {title: 'github.com/advayc', url: 'https://github.com/advayc'}, {title: 'LinkedIn', url: 'https://www.linkedin.com'}].map((b) => (
+          {defaultBookmarks.map(({ url, barTitle, Icon }) => (
             <button
-              key={b.url}
-              onClick={() => navigateToUrl(b.url)}
+              key={url}
+              onClick={() => navigateToUrl(url)}
               className="flex items-center gap-2 px-2 py-[3px] rounded border border-[#bdbdbd] bg-gradient-to-b from-white to-[#ececec] shadow-[inset_0_1px_0_0_#ffffff] hover:from-[#fafafa] hover:to-[#e6e6e6] active:from-[#e8e8e8] active:to-[#d8d8d8] text-[12px] text-[#333] whitespace-nowrap"
-              title={b.title}
+              title={barTitle}
             >
-              <span className="text-[#666]">
-                {b.url.includes('github.com') ? (
-                  <FaGithub className="w-3.5 h-3.5" />
-                ) : b.url.includes('linkedin.com') ? (
-                  <FaLinkedin className="w-3.5 h-3.5" />
-                ) : (
-                  <FaGlobe className="w-3.5 h-3.5" />
-                )}
-              </span>
-              <span>{b.title}</span>
+              <Icon className="w-3.5 h-3.5 text-[#666]" />
+              <span>{barTitle}</span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Content area */}
-  <div className="flex-1 bg-white overflow-hidden relative">
-        {currentUrl === 'about:blank' ? (
+      <div className="flex-1 bg-white overflow-hidden relative">
+        {currentUrl === blank ? (
           <div className="w-full h-full flex items-center justify-center bg-white">
             <div className="text-center">
               <h2 className="text-xl text-[#333] mb-4">New Tab</h2>
               <p className="text-[#666] mb-8">Enter a URL to browse the web</p>
-              
-              {/* Quick access bookmarks */}
+
               <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
                 {bookmarks.slice(0, 6).map((bookmark, index) => (
                   <button
@@ -746,11 +249,11 @@ export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePo
                     className="flex items-center p-3 bg-[#f8f8f8] hover:bg-[#f0f0f0] rounded border text-left"
                   >
                     {bookmark.favicon && (
-                      <img src={bookmark.favicon} alt="" className="w-5 h-5 mr-3" />
+                      <Image unoptimized width={20} height={20} src={bookmark.favicon} alt="" className="w-5 h-5 mr-3" />
                     )}
                     <div>
                       <div className="font-medium text-sm text-[#333]">{bookmark.title}</div>
-                      <div className="text-xs text-[#666]">{formatUrlForDisplay(bookmark.url)}</div>
+                      <div className="text-xs text-[#666]">{displayUrl(bookmark.url)}</div>
                     </div>
                   </button>
                 ))}
@@ -761,11 +264,12 @@ export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePo
           <>
             <iframe
               ref={iframeRef}
-              src={currentUrl !== 'about:blank' ? toProxy(currentUrl) : ''}
+              key={frameKey + ':' + attempt}
+              src={`/api/proxy?url=${encodeURIComponent(currentUrl)}`}
               className="w-full h-full border-0"
               title="Web Content"
-              onLoad={handleIframeLoad}
-              onError={handleIframeError}
+              onLoad={() => setLoaded(frameKey)}
+              onError={() => setFailed(true)}
               // Disallow top navigation to prevent frame-busting redirects
               sandbox="allow-scripts allow-forms allow-popups allow-pointer-lock allow-modals"
               allow="geolocation; microphone; camera; midi; accelerometer; gyroscope; payment; encrypted-media; usb"
@@ -777,11 +281,10 @@ export function Internet({ onClose, onMinimize, onToggleMaximize, onDragHandlePo
         )}
       </div>
 
-      {/* Status bar */}
-  <div className="bg-gradient-to-b from-[#e8e8e8] to-[#d4d4d4] border-t border-[#999] px-3 py-1">
+      <div className="bg-gradient-to-b from-[#e8e8e8] to-[#d4d4d4] border-t border-[#999] px-3 py-1">
         <div className="flex items-center justify-between text-xs text-[#333]">
           <span>
-            {isLoading ? 'Loading...' : 'Done'}
+            {failed ? 'Failed to load' : isLoading ? 'Loading...' : 'Done'}
           </span>
           <span>
             {tabs.length} tab{tabs.length !== 1 ? 's' : ''}

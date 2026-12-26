@@ -6,6 +6,8 @@ import dynamic from "next/dynamic";
 import { FaGithub, FaLinkedinIn, FaEnvelope } from "react-icons/fa";
 import { FaArrowUpRightFromSquare, FaFilePdf, FaXTwitter, FaGear, FaGlobe } from "react-icons/fa6";
 import HitCounter from "@/components/HitCounter";
+import AccentInput from "@/components/versions/AccentInput";
+import { useArchiveAppearance, type BgStyle } from "@/components/versions/useArchiveAppearance";
 
 const InternetTerminal = dynamic(() => import("@/components/InternetTerminal"), { ssr: false });
 const CommandPalette = dynamic(() => import("@/components/versions/V2CommandPalette"), { ssr: false });
@@ -99,7 +101,6 @@ const projects = [
 
 const accentColors = ["#F59E0B", "#ff3908", "#22D3EE", "#F472B6", "#A78BFA", "#34D399"];
 const bgColors = ["#171717", "#0a0a0a", "#1f1f1f", "#2a2a2a", "#121212", "#222222", "#1a1a1a", "#0d0d0d"];
-type BgStyle = 'grid' | 'dots' | 'stripes' | 'crosshatch' | 'polka' | 'diamond' | 'none';
 const bgStyleConfig: Record<BgStyle, { image: string; size?: string }> = {
   grid: {
     image: 'linear-gradient(rgba(var(--accent-color-rgb),0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--accent-color-rgb),0.07) 1px, transparent 1px)',
@@ -193,19 +194,14 @@ function MountainFooter() {
 }
 
 export default function Resume() {
-  const [accentColor, setAccentColor] = useState("#ff3908");
-  const [bgStyle, setBgStyle] = useState<BgStyle>('none');
-  const [bgColor, setBgColor] = useState("#171717");
-  const [fontFamily, setFontFamily] = useState("Helvetica Neue, Helvetica, ui-sans-serif, sans-serif");
+  const preferences = useArchiveAppearance("resume");
+  const { appearance, update, reset } = preferences;
+  const { accentColor, bgStyle, bgColor, fontFamily, theme, textTransform } = appearance;
   const [isAccentPickerOpen, setIsAccentPickerOpen] = useState(false);
   const accentPickerRef = useRef<HTMLDivElement>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isInternetTerminalOpen, setIsInternetTerminalOpen] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  const [textTransform, setTextTransform] = useState<'normal' | 'uppercase' | 'lowercase'>('normal');
   const [showComboIndicator, setShowComboIndicator] = useState(false);
-  const [comboIndex, setComboIndex] = useState(0);
-  const hasLoadedPrefs = useRef(false);
 
   const combinations = useMemo(() => {
     const all = accentColors.flatMap(color =>
@@ -220,76 +216,12 @@ export default function Resume() {
     return all.slice(0, 30);
   }, []);
 
-  useEffect(() => {
-    const storedAccent = window.localStorage.getItem("resumeAccentColor") ?? window.localStorage.getItem("siteAccentColor");
-    const storedTheme = window.localStorage.getItem("siteTheme");
-    const storedBgStyle = window.localStorage.getItem("resumeBgStyle");
-    const storedSiteBg = window.localStorage.getItem("resumeBgColor");
-    let loaded = false;
-    if (storedAccent) { setAccentColor(storedAccent); loaded = true; }
-    if (storedTheme === 'light' || storedTheme === 'dark') { setTheme(storedTheme); loaded = true; }
-    if (storedBgStyle && storedBgStyle in bgStyleConfig) { setBgStyle(storedBgStyle as BgStyle); loaded = true; }
-    if (storedSiteBg) { setBgColor(storedSiteBg); loaded = true; }
-    hasLoadedPrefs.current = loaded;
-  }, []);
+  const comboIndex = Math.max(0, combinations.findIndex(
+    c => c.bgStyle === bgStyle && c.accentColor === accentColor && c.bgColor === bgColor
+  ));
 
   useEffect(() => {
-    const idx = combinations.findIndex(
-      c => c.bgStyle === bgStyle && c.accentColor === accentColor && c.bgColor === bgColor
-    );
-    setComboIndex(idx !== -1 ? idx : 0);
-  }, [combinations, bgStyle, accentColor, bgColor]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('light', theme === 'light');
-    root.classList.toggle('dark', theme === 'dark');
-    root.style.colorScheme = theme;
-    try { window.localStorage.setItem("siteTheme", theme); } catch {}
-  }, [theme]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--accent-color", accentColor);
-    const rgb = accentColor.replace("#", "");
-    if (rgb.length === 6) {
-      const r = parseInt(rgb.slice(0, 2), 16);
-      const g = parseInt(rgb.slice(2, 4), 16);
-      const b = parseInt(rgb.slice(4, 6), 16);
-      root.style.setProperty("--accent-color-rgb", `${r}, ${g}, ${b}`);
-    }
-
-    try {
-      window.localStorage.setItem("resumeAccentColor", accentColor);
-    } catch {}
-  }, [accentColor]);
-
-  useEffect(() => {
-    const storedFont = window.localStorage.getItem("resumeFontFamily");
-    if (storedFont) setFontFamily(storedFont);
-    const storedBg = window.localStorage.getItem("resumeBgColor");
-    if (storedBg) setBgColor(storedBg);
-    const storedTransform = window.localStorage.getItem("resumeTextTransform") as 'normal' | 'uppercase' | 'lowercase' | null;
-    if (storedTransform && ['normal','uppercase','lowercase'].includes(storedTransform)) setTextTransform(storedTransform);
-  }, []);
-
-  useEffect(() => {
-    try { window.localStorage.setItem("resumeFontFamily", fontFamily); } catch {}
-  }, [fontFamily]);
-
-  useEffect(() => {
-    try { window.localStorage.setItem("resumeBgColor", bgColor); } catch {}
-  }, [bgColor]);
-
-  useEffect(() => {
-    try { window.localStorage.setItem("resumeBgStyle", bgStyle); } catch {}
-  }, [bgStyle]);
-
-  useEffect(() => {
-    try { window.localStorage.setItem("resumeTextTransform", textTransform); } catch {}
-  }, [textTransform]);
-
-  useEffect(() => {
+    if (!isAccentPickerOpen) return;
     const closePicker = (event: MouseEvent) => {
       if (accentPickerRef.current && !accentPickerRef.current.contains(event.target as Node)) {
         setIsAccentPickerOpen(false);
@@ -297,7 +229,7 @@ export default function Resume() {
     };
     document.addEventListener("mousedown", closePicker);
     return () => document.removeEventListener("mousedown", closePicker);
-  }, []);
+  }, [isAccentPickerOpen]);
 
   useEffect(() => {
     if (!showComboIndicator) return;
@@ -307,7 +239,7 @@ export default function Resume() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isCommandPaletteOpen || isAccentPickerOpen) return;
+      if (isCommandPaletteOpen || isAccentPickerOpen || isInternetTerminalOpen) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsCommandPaletteOpen(true);
@@ -318,40 +250,16 @@ export default function Resume() {
         const nextIdx = e.key === 'ArrowRight'
           ? (comboIndex + 1) % combinations.length
           : (comboIndex - 1 + combinations.length) % combinations.length;
-        const combo = combinations[nextIdx];
-        setComboIndex(nextIdx);
-        setBgStyle(combo.bgStyle);
-        setAccentColor(combo.accentColor);
-        setBgColor(combo.bgColor);
+        update(combinations[nextIdx]);
         setShowComboIndicator(true);
       } else if (e.key === 'Escape') {
-        resetRef.current();
+        reset();
         setShowComboIndicator(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCommandPaletteOpen, isAccentPickerOpen, comboIndex, combinations]);
-
-  const updateAccentColor = (color: string) => {
-    setAccentColor(color);
-  };
-
-  const resetAppearance = () => {
-    setAccentColor("#ff3908");
-    setFontFamily("Helvetica Neue, Helvetica, ui-sans-serif, sans-serif");
-    setBgStyle('none');
-    setBgColor("#171717");
-    setTheme('dark');
-    setTextTransform('normal');
-    hasLoadedPrefs.current = true;
-    setComboIndex(0);
-    try {
-      ["resumeAccentColor", "resumeFontFamily", "resumeBgStyle", "resumeBgColor", "resumeTextTransform"].forEach((key) => window.localStorage.removeItem(key));
-    } catch {}
-  };
-  const resetRef = useRef(resetAppearance);
-  resetRef.current = resetAppearance;
+  }, [isCommandPaletteOpen, isAccentPickerOpen, isInternetTerminalOpen, comboIndex, combinations, update, reset]);
 
   const effectiveBgColor = theme === 'light' ? '#eeeeee' : bgColor;
   const bgConfig = bgStyleConfig[bgStyle] ?? bgStyleConfig.none;
@@ -439,7 +347,7 @@ export default function Resume() {
              </button>
            </nav>
           <div className="flex items-center gap-4 max-[700px]:gap-[6px]">
-            <HitCounter id="home" showLabel={false} className="text-[13px]" />
+            <HitCounter id="home" className="text-[13px]" />
             <div className="relative" ref={accentPickerRef}>
               <button
                 className="flex cursor-pointer items-center gap-[9px] rounded-lg border-0 bg-transparent px-[10px] py-[7px] font-inherit text-[12px] uppercase tracking-[0.08em] text-[var(--muted)] transition-[color,background-color] duration-[150ms] ease-[ease] hover:bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:[&>span]:hidden"
@@ -462,7 +370,7 @@ export default function Resume() {
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                          updateAccentColor(color);
+                          update({ accentColor: color });
                           setIsAccentPickerOpen(false);
                         }}
                         style={{ backgroundColor: color }}
@@ -477,15 +385,10 @@ export default function Resume() {
                     </span>
                     <span className="flex h-[29px] items-center rounded-[5px] border border-[rgba(255,255,255,0.14)] bg-[#171717] px-2 text-[12px] text-[var(--muted)] transition-[border-color,box-shadow] duration-[150ms] ease-[ease] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_2px_color-mix(in_srgb,var(--accent)_18%,transparent)]">
                       <span>#</span>
-                      <input
+                      <AccentInput
                         className="min-w-0 flex-1 border-0 bg-transparent p-0 pl-0.5 font-inherit text-[12px] text-[var(--ink)] focus:outline-none"
-                        type="text"
-                        value={accentColor.replace(/^#/, "")}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          if (/^[0-9a-f]{0,6}$/i.test(value)) updateAccentColor(`#${value}`);
-                        }}
-                        maxLength={6}
+                        color={accentColor}
+                        onColor={color => update({ accentColor: color })}
                         placeholder="ff3908"
                         spellCheck={false}
                         aria-label="Custom accent hex color"
@@ -508,28 +411,11 @@ export default function Resume() {
             style {comboIndex + 1}/{combinations.length}
           </div>
         )}
-        {isCommandPaletteOpen && <CommandPalette
-         isOpen={isCommandPaletteOpen}
-         onClose={() => setIsCommandPaletteOpen(false)}
-         setAccentColor={setAccentColor}
-          setFontFamily={setFontFamily}
-          setBgStyle={setBgStyle}
-          setBgColor={setBgColor}
-          setTheme={setTheme}
-          onReset={resetAppearance}
-         setTextTransform={setTextTransform}
-         accentColor={accentColor}
-          fontFamily={fontFamily}
-          bgStyle={bgStyle}
-          bgColor={bgColor}
-          theme={theme}
-          textTransform={textTransform}
-        />}
+        {isCommandPaletteOpen && (
+          <CommandPalette {...preferences} onClose={() => setIsCommandPaletteOpen(false)} />
+        )}
         {isInternetTerminalOpen && (
-          <InternetTerminal
-            onClose={() => setIsInternetTerminalOpen(false)}
-            headerText="advaychandorkar@personalsite: ~/internet/browser"
-          />
+          <InternetTerminal active={!isCommandPaletteOpen} onClose={() => setIsInternetTerminalOpen(false)} />
         )}
       </main>
   );

@@ -2,13 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactEl
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Components } from "hast-util-to-jsx-runtime";
-import dynamic from "next/dynamic";
 import { FiChevronDown, FiExternalLink } from "react-icons/fi";
 import LossyCompressionStudies from "./LossyCompressionStudies";
 import ProjectImage from "@/components/ProjectImage";
 import type { Heading, WritingDocument } from "@/lib/compileWriting";
 
-const CardMathStudy = dynamic(() => import("./CardMathStudy"));
 type Typeface = "serif" | "sans" | "mono";
 
 type MarkdownDivProps = ComponentProps<"div"> & {
@@ -25,7 +23,6 @@ function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
     <div id={anchor} className="writing-anchor">{content}</div>
   ) : content;
   if (directive === "interactive") {
-    if (type === "card-math") return wrapWithAnchor(<CardMathStudy />);
     return wrapWithAnchor(<LossyCompressionStudies kind={type} />);
   }
   if (directive === "sources") {
@@ -40,8 +37,9 @@ function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
 
 const markdownComponents: Partial<Components> = {
   div: MarkdownDirective,
-  img: ({ alt, src }) => src ? (
+  img: ({ alt, src, id }) => src ? (
     <ProjectImage
+      id={id}
       src={src}
       alt={alt || "Essay figure"}
       width={768}
@@ -174,10 +172,6 @@ export default function WritingReader({ article, pdfHref }: { article: WritingDo
   }), [article.tree]);
   const [typeface, setTypeface] = useState<Typeface>("sans");
 
-  const changeTypeface = (font: Typeface) => {
-    setTypeface(font);
-  };
-
   return (
     <div className={`writing-reader typeface-${typeface}`}>
       <div className="writing-reader-tools">
@@ -192,7 +186,7 @@ export default function WritingReader({ article, pdfHref }: { article: WritingDo
             <FiExternalLink aria-hidden="true" />
           </a>
         )}
-        <FontPicker value={typeface} onChange={changeTypeface} />
+        <FontPicker value={typeface} onChange={setTypeface} />
       </div>
       <div className="writing-reader-grid">
         <Contents headings={article.headings} />

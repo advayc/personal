@@ -6,7 +6,7 @@ import { join } from "node:path";
 import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
-import { getWriting, writings } from "@/content/writing";
+import { getWriting, writings, formatWritingDate } from "@/content/writing";
 import WritingReader from "@/components/writing/WritingReader";
 
 import { compileWriting, type WritingDocument } from "@/lib/compileWriting";
@@ -24,12 +24,7 @@ export default function WritingArticle({ slug, article }: Props) {
         </Link>
         {entry.date && (
           <time className="writing-date" dateTime={entry.date}>
-            {new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-              timeZone: "UTC",
-            })}
+            {formatWritingDate(entry.date)}
           </time>
         )}
       </div>

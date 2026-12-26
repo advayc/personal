@@ -7,7 +7,7 @@ import remarkRehype from "remark-rehype";
 import rehypeKatex from "rehype-katex";
 import { defaultUrlTransform } from "react-markdown";
 import { urlAttributes } from "html-url-attributes";
-import { visit } from "unist-util-visit";
+import { SKIP, visit } from "unist-util-visit";
 import type { Plugin } from "unified";
 import type { Root } from "mdast";
 import type { Element, Root as HtmlTree, Text } from "hast";
@@ -23,51 +23,42 @@ function slugifyHeading(text: string) {
     .replace(/\s+/g, "-");
 }
 
-type DirectiveNode = {
-  type?: string;
-  name?: string;
-  value?: string;
-  attributes?: Record<string, string | null | undefined>;
-  data?: Record<string, unknown>;
-  children?: DirectiveNode[];
+const anchorByType: Record<string, string> = {
+  "jpeg-overview": "figure-1",
+  jpeg: "figure-3",
+  "artifact-zoom": "figure-4",
+  "jpeg-graph": "figure-8",
+  "jpeg-fidelity": "figure-9",
+  audio: "figure-10",
+  "mp3-graph": "figure-14",
+};
+
+const captionIds: Record<string, string> = {
+  "Q50.": "figure-5",
+  "Q30.": "figure-6",
+  "Q10.": "figure-7",
+  "16 kbps.": "figure-13",
 };
 
 const writingDirectives: Plugin<[], Root> = () => (tree) => {
-  const visit = (node: DirectiveNode) => {
+  visit(tree, (node, index, parent) => {
     // Keep ordinary prose such as ratios (5:1) and DOIs (doi:10...) literal.
-    if (node.type === "textDirective" && node.name) {
-      node.type = "text";
-      node.value = `:${node.name}`;
-      delete node.name;
-      delete node.attributes;
-      delete node.children;
-      return;
+    if (node.type === "textDirective" && parent && index !== undefined) {
+      parent.children[index] = { type: "text", value: `:${node.name}` };
+      return SKIP;
     }
-    if (node.type === "containerDirective" && node.name) {
-      const kind = node.name === "interactive" ? "interactive" : node.name;
-      const anchorByType: Record<string, string> = {
-        "jpeg-overview": "figure-1",
-        "jpeg": "figure-3",
-        "artifact-zoom": "figure-4",
-        "jpeg-graph": "figure-8",
-        "jpeg-fidelity": "figure-9",
-        "audio": "figure-10",
-        "mp3-graph": "figure-14",
-      };
-      const type = node.attributes?.type || "";
-      node.data = {
-        ...node.data,
-        hName: "div",
-        hProperties: {
-          "data-writing-directive": kind,
-          "data-type": type,
-          "data-writing-anchor": node.attributes?.anchor || anchorByType[type] || "",
-        },
-      };
-    }
-    node.children?.forEach(visit);
-  };
-  visit(tree as unknown as DirectiveNode);
+    if (node.type !== "containerDirective") return;
+    const type = node.attributes?.type || "";
+    node.data = {
+      ...node.data,
+      hName: "div",
+      hProperties: {
+        "data-writing-directive": node.name,
+        "data-type": type,
+        "data-writing-anchor": node.attributes?.anchor || anchorByType[type] || "",
+      },
+    };
+  });
 };
 
 const compiler = unified()
@@ -107,11 +98,13 @@ export function compileWriting(markdown: string): WritingDocument {
       if (match) node.properties.id = `figure-${match[1]}`;
     }
 
-    const text = headingText(node);
-    if (text.startsWith("Q50.")) node.properties.id = "figure-5";
-    if (text.startsWith("Q30.")) node.properties.id = "figure-6";
-    if (text.startsWith("Q10.")) node.properties.id = "figure-7";
-    if (text.startsWith("16 kbps.")) node.properties.id = "figure-13";
+    if (node.tagName === "p") {
+      const caption = node.children[0];
+      if (caption?.type === "element" && caption.tagName === "strong") {
+        const label = headingText(caption);
+        if (Object.hasOwn(captionIds, label)) node.properties.id = captionIds[label];
+      }
+    }
 
     if (node.properties["data-writing-directive"] === "sources") {
       const sourceList = node.children.find(
@@ -145,8 +138,9 @@ export function compileWriting(markdown: string): WritingDocument {
       if (level > 1) headings.push({ id, label, level });
     }
   });
-  visit(tree, "text", (node, index, parent) => {
-    if (index === undefined || !parent) return;
+  visit(tree, (node, index, parent) => {
+    if (node.type === "element" && ["a", "code", "pre"].includes(node.tagName)) return SKIP;
+    if (node.type !== "text" || index === undefined || !parent) return;
     const pattern = /(Figures?|Tables?)\s+(\d+(?:\s*(?:-|–|to)\s*\d+)?)\b/gi;
     const text = node.value;
     let cursor = 0;
@@ -169,6 +163,7 @@ export function compileWriting(markdown: string): WritingDocument {
     if (cursor === 0) return;
     if (cursor < text.length) replacements.push({ type: "text", value: text.slice(cursor) });
     parent.children.splice(index, 1, ...replacements);
+    return index + replacements.length;
   });
   return { tree, headings, words: markdown.trim().split(/\s+/).length };
 }

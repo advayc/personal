@@ -1,77 +1,35 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { FaLinkedin, FaGithub, FaFileAlt, FaSun, FaMoon } from "react-icons/fa";
+import React, { useEffect, useState } from 'react';
+import { FaLinkedin, FaGithub, FaFileAlt } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { MdMail } from "react-icons/md";
 import { IoColorPaletteOutline } from "react-icons/io5";
 import Link from 'next/link';
-
-type ToggleOptionsType = 'light';
+import AccentInput from './versions/AccentInput';
 
 interface FooterProps {
-    selected?: ToggleOptionsType;
-    accentColorProp?: string;
-    setAccentColorProp?: React.Dispatch<React.SetStateAction<string>>;
-    theme?: 'light' | 'dark';
-    setThemeProp?: React.Dispatch<React.SetStateAction<'light' | 'dark'>>;
+    accentColor: string;
+    setAccentColor: (color: string) => void;
 }
 
-const hexToRgb = (hex: string) => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : null;
-};
+const timeZone = 'America/Toronto';
+const date = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+const time = new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit' });
 
-const Footer: React.FC<FooterProps> = ({ selected: propSelected, accentColorProp, setAccentColorProp, theme, setThemeProp }) => {
-    const [internalSelected] = useState<ToggleOptionsType>('light');
-    const [internalAccentColor, setInternalAccentColor] = useState('#22D3EE');
+const Footer: React.FC<FooterProps> = ({ accentColor, setAccentColor }) => {
     const [showColorPicker, setShowColorPicker] = useState(false);
-    const [currentTime, setCurrentTime] = useState('');
-    const [currentDate, setCurrentDate] = useState('');
-    const selected = propSelected ?? internalSelected;
-    const accentColor = accentColorProp ?? internalAccentColor;
-    const setAccentColor = setAccentColorProp ?? setInternalAccentColor;
-    const [internalTheme, setInternalTheme] = useState<'light' | 'dark'>('dark');
-    const currentTheme = theme ?? internalTheme;
-    const setTheme = setThemeProp ?? setInternalTheme;
+    const [now, setNow] = useState<Date>();
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        try {
-            const stored = localStorage.getItem('siteTheme');
-            if (stored === 'light' || stored === 'dark') setInternalTheme(stored);
-        } catch {}
-    }, []);
-
-    const toggleTheme = () => {
-        const next = currentTheme === 'dark' ? 'light' : 'dark';
-        setTheme(next);
-    };
-
-    useEffect(() => {
-      const updateDateTime = () => {
-        const now = new Date();
-        const estTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-        setCurrentTime(estTime.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        }));
-        setCurrentDate(estTime.toISOString().split('T')[0]);
-      };
-
-      updateDateTime();
-      const interval = setInterval(updateDateTime, 30000);
+      const update = () => setNow(new Date());
+      update();
+      const interval = setInterval(update, 30000);
       return () => clearInterval(interval);
     }, []);
 
     useEffect(() => {
-      document.documentElement.style.setProperty('--accent-color', accentColor);
-      const rgb = hexToRgb(accentColor);
-      if (rgb) document.documentElement.style.setProperty('--accent-color-rgb', rgb);
-    }, [selected, accentColor]);
-
-    useEffect(() => {
+      if (!showColorPicker) return;
       const handleEscKey = (event: KeyboardEvent) => {
-        if (event.key === 'Escape' && showColorPicker) setShowColorPicker(false);
+        if (event.key === 'Escape') setShowColorPicker(false);
       };
       window.addEventListener('keydown', handleEscKey);
       return () => window.removeEventListener('keydown', handleEscKey);
@@ -124,6 +82,7 @@ const Footer: React.FC<FooterProps> = ({ selected: propSelected, accentColorProp
                     </Link>
                     <div className="relative">
                         <button
+                            aria-label="Choose accent color"
                             onClick={() => setShowColorPicker(!showColorPicker)}
                             className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)] outline-none"
                         >
@@ -142,16 +101,12 @@ const Footer: React.FC<FooterProps> = ({ selected: propSelected, accentColorProp
                                             className="w-[160px] h-[160px] sm:w-[200px] sm:h-[200px] cursor-pointer rounded-lg"
                                         />
                                         <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent p-3 rounded-b-lg">
-                                            <input
-                                                type="text"
+                                            <AccentInput
                                                 title="Hex color value"
-                                                value={accentColor.toUpperCase()}
-                                                onChange={(e) => {
-                                                    const value = e.target.value;
-                                                    if (/^#[0-9A-F]{0,6}$/i.test(value)) setAccentColor(value);
-                                                }}
+                                                includeHash
+                                                color={accentColor}
+                                                onColor={setAccentColor}
                                                 className="w-full bg-transparent text-white border-none outline-none text-sm"
-                                                maxLength={7}
                                             />
                                         </div>
                                     </div>
@@ -173,8 +128,8 @@ const Footer: React.FC<FooterProps> = ({ selected: propSelected, accentColorProp
 
                 <div className="w-[120px] sm:w-[200px] flex justify-end pr-2 sm:pr-3">
                     <div className="flex flex-col items-end gap-0.5 sm:gap-1">
-                        <span className="font-medium text-xs sm:text-sm text-[rgba(var(--text-rgb),0.8)]">{currentTime}</span>
-                        <span className="text-[10px] sm:text-xs text-[rgba(var(--text-rgb),0.6)]">{currentDate}</span>
+                        <span className="font-medium text-xs sm:text-sm text-[rgba(var(--text-rgb),0.8)]">{now && time.format(now)}</span>
+                        <span className="text-[10px] sm:text-xs text-[rgba(var(--text-rgb),0.6)]">{now && date.format(now)}</span>
                     </div>
                 </div>
             </div>

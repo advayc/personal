@@ -3,8 +3,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import type { AppProps } from "next/app";
-import { TerminalProvider } from '@/components/TerminalContext';
-import { SelectionBoxProvider } from '@/components/SelectionContext';
+import SelectionBox from "@/components/SelectionBox";
 import Head from "next/head";
 import VisitTracking from "@/components/VisitTracking";
 import { ADMIN_PATH, browserOptsOut } from "@/lib/visits/shared";
@@ -109,12 +108,9 @@ export default function App({ Component, pageProps }: AppProps<{ shareImage?: Sh
         {!archived && !errorPage && <link rel="canonical" href={url} />}
       </Head>
 
-      <TerminalProvider>
-        <SelectionBoxProvider>
-          <Component {...pageProps} />
-          <HistoryControl path={router.pathname} />
-        </SelectionBoxProvider>
-      </TerminalProvider>
+      <Component {...pageProps} />
+      <HistoryControl path={router.pathname} />
+      <SelectionBox />
       {GA_MEASUREMENT_ID && <GoogleAnalytics measurementId={GA_MEASUREMENT_ID} />}
       <DeferredMonitoring />
     </>
