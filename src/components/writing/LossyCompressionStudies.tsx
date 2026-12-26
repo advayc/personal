@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import NextImage from "next/image";
 import { FiPause, FiPlay } from "react-icons/fi";
 
 type StudyProps = { kind: string };
@@ -42,9 +43,9 @@ function JpegComparison({ overview = false }: { overview?: boolean }) {
   return (
     <StudyFrame title="JPEG compression, side by side" hint={overview ? "overview · explore image quality" : "section 3.1 · drag the divider"}>
       <div className="jpeg-comparison" style={{ "--jpeg-split": `${split}%`, "--jpeg-zoom": zoom } as React.CSSProperties}>
-        <img loading="lazy" decoding="async" src={asset(`kodak-jpeg-${result.image}.png`)} alt={`Kodak aircraft crop compressed to JPEG quality ${quality}`} />
+        <NextImage unoptimized width={150} height={150} src={asset(`kodak-jpeg-${result.image}.png`)} alt={`Kodak aircraft crop compressed to JPEG quality ${quality}`} />
         <div className="jpeg-original-layer">
-          <img loading="lazy" decoding="async" src={asset("kodak-original-crop.png")} alt="Original Kodak aircraft crop" />
+          <NextImage unoptimized width={150} height={150} src={asset("kodak-original-crop.png")} alt="Original Kodak aircraft crop" />
         </div>
         <span className="jpeg-divider" aria-hidden="true"><i /></span>
         <span className="jpeg-image-label jpeg-label-original">Original</span>
@@ -89,11 +90,11 @@ function ArtifactZoomStudy() {
     <StudyFrame title="Inspect JPEG artifacts up close" hint="same 150 × 150 crop · choose a quality">
       <div className="artifact-zoom-pair" style={{ "--artifact-zoom": zoom } as React.CSSProperties}>
         <figure>
-          <img loading="lazy" decoding="async" src={asset("kodak-original-crop.png")} alt="Original 150 by 150 pixel crop from Kodak Image 20" />
+          <NextImage unoptimized width={150} height={150} src={asset("kodak-original-crop.png")} alt="Original 150 by 150 pixel crop from Kodak Image 20" />
           <figcaption>Original crop</figcaption>
         </figure>
         <figure>
-          <img loading="lazy" decoding="async" src={asset(`kodak-jpeg-${result.image}.png`)} alt={`Same crop encoded at JPEG quality ${quality}`} />
+          <NextImage unoptimized width={150} height={150} src={asset(`kodak-jpeg-${result.image}.png`)} alt={`Same crop encoded at JPEG quality ${quality}`} />
           <figcaption>JPEG Q{quality}</figcaption>
         </figure>
       </div>

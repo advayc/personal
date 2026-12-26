@@ -1,0 +1,26 @@
+:where(.page) :global {
+.timeline-heading { display:flex; justify-content:space-between; align-items:center; gap:20px; }
+.timeline-heading p { color:var(--muted); margin:14px 0 0; font-size:15px; }
+.timeline-buttons { display:flex; gap:10px; }.timeline-buttons button { border:1px solid var(--line); border-radius:50%; width:36px; height:36px; display:grid; place-items:center; }
+.timeline-buttons button:hover { border-color:var(--muted); }
+.timeline-scroll { overflow-x:auto; scrollbar-color:var(--muted) var(--paper); scrollbar-width:thin; padding:12px 0 20px; overscroll-behavior-x:contain; }
+.timeline-track { width:calc(var(--events) * 280px); position:relative; height:440px; }
+.timeline-spine { position:absolute; inset:0; pointer-events:none; fill:none; stroke:var(--line); stroke-width:1.5; }
+.timeline-spine circle { fill:var(--paper); stroke:var(--accent); }.timeline-spine .timeline-branch { stroke:var(--muted); }
+.timeline-track ol { list-style:none; margin:0; padding:0; display:flex; height:100%; }
+.timeline-track li { width:280px; flex-shrink:0; padding:0 30px 0 24px; position:relative; }
+.timeline-track .timeline-above { padding-top:0; }.timeline-track .timeline-below { padding-top:259px; }
+.timeline-track time { color:var(--accent); font-size:11px; }
+.timeline-track h2 { font-size:15px; margin:7px 0; font-weight:500; }
+.timeline-track p { color:var(--muted); font-size:12px; line-height:1.6; margin:0; }
+.timeline-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; font-size:11px; }.timeline-links a { text-decoration:underline; text-decoration-color:var(--line); }
+.timeline-back { margin-top:35px; }
+@media(max-width:700px){
+ .timeline-buttons,.timeline-spine { display:none; }
+ .timeline-scroll { overflow:visible; padding:0; }.timeline-track { width:100%; height:auto; }
+ .timeline-track ol { display:block; border-left:1px solid var(--line); margin-left:6px; }
+ .timeline-track li,.timeline-track .timeline-above,.timeline-track .timeline-below { width:auto; padding:0 0 38px 28px; }
+ .timeline-track li::before { content:''; position:absolute; left:-4px; top:8px; width:7px; height:7px; border-radius:50%; border:1px solid var(--accent); background:var(--paper); }
+ .timeline-track p { font-size:14px; }.timeline-track h2 { font-size:16px; }.timeline-links { font-size:12px; }
+}
+}

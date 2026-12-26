@@ -13,7 +13,7 @@ import { accentColors, type AccentColor } from "@/lib/theme";
 
 const CommandPalette = dynamic(() => import("./CommandPalette"), { ssr: false });
 
-export const backgrounds = [
+const backgrounds = [
   { name: "gray", color: "#171717" },
   { name: "black", color: "#000000" },
   { name: "white", color: "#ffffff" },
@@ -147,7 +147,6 @@ export default function SiteLayout({
               <span className="portfolio-views" title="Public counter · once per browser tab session">
                 <HitCounter
                   id="home"
-                  showLabel={false}
                   className="portfolio-hits"
                 />
                 <span className="portfolio-hits-label">visits</span>

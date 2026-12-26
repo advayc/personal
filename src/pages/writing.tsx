@@ -1,6 +1,6 @@
 import Link from "next/link";
 import SiteLayout from "@/components/SiteLayout";
-import { writings } from "@/content/writing";
+import { writings, formatWritingDate } from "@/content/writing";
 
 export default function Writing() {
   return (
@@ -17,12 +17,7 @@ export default function Writing() {
                   <span>{entry.title}</span>
                   {entry.date && (
                     <time dateTime={entry.date}>
-                      {new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      })}
+                      {formatWritingDate(entry.date)}
                     </time>
                   )}
                 </Link>

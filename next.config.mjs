@@ -1,12 +1,3 @@
-import nextMDX from '@next/mdx';
-
-const withMDX = nextMDX({
-  options: {
-    remarkPlugins: [],
-    rehypePlugins: [],
-  },
-});
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
@@ -81,4 +72,4 @@ const nextConfig = {
   }
 };
 
-export default withMDX(nextConfig);
+export default nextConfig;

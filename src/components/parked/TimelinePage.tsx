@@ -3,6 +3,8 @@ import Link from "next/link";
 import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { timeline } from "@/lib/timeline";
+import styles from "./TimelinePage.module.css";
+
 export default function Timeline() {
   const track = useRef<HTMLDivElement>(null);
   const move = (direction: number) =>
@@ -13,7 +15,7 @@ export default function Timeline() {
         : "smooth",
     });
   return (
-    <SiteLayout title="how i got here" wide>
+    <SiteLayout title="how i got here" wide mainClassName={styles.page}>
       <header className="page-intro timeline-heading">
         <div>
           <h1>how i got here.</h1>

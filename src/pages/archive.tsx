@@ -1,17 +1,15 @@
 import HitCounter from "@/components/HitCounter";
 import ShortcutHint from "@/components/ShortcutHint";
-import SelectionBox from "@/components/SelectionBox";
 import Footer from "@/components/Footer";
 import File from "@/components/File";
-import React, { useEffect, useState, useCallback, startTransition } from "react";
+import React, { useEffect, useState, useRef, startTransition } from "react";
 import dynamic from "next/dynamic";
-import { useTerminal } from "@/components/TerminalContext";
+import type { TerminalConfig } from "@/lib/fileConfigs";
 import Link from '@/components/Link';
 import Head from 'next/head';
 import { fileManifest } from '@/lib/fileManifest';
 import { calculateAge } from '@/utils/age';
-
-type BgStyle = 'grid' | 'dots' | 'none' | 'stripes' | 'crosshatch' | 'polka' | 'diamond';
+import { useArchiveAppearance, type BgStyle } from "@/components/versions/useArchiveAppearance";
 
 const bgStyleConfig: Record<BgStyle, { image: string; size?: string }> = {
   grid: {
@@ -43,48 +41,24 @@ const DrawTerminal = dynamic(() => import("@/components/DrawTerminal"), { ssr: f
 const InternetTerminal = dynamic(() => import("@/components/InternetTerminal"), { ssr: false });
 const CommandPalette = dynamic(() => import("@/components/versions/V2CommandPalette"), { ssr: false });
 
-const prefetchById: Record<string, () => void> = {
-  experience: () => {
+type FileId = (typeof fileManifest)[number]['id'];
+function prefetch(fileId: FileId) {
+  if (fileId === 'internet') void import('@/components/InternetTerminal');
+  else if (fileId === 'draw') void import('@/components/DrawTerminal');
+  else {
     void import('@/lib/fileConfigs');
     void import('@/components/Terminal');
-  },
-  projects: () => {
-    void import('@/lib/fileConfigs');
-    void import('@/components/Terminal');
-  },
-  internet: () => void import('@/components/InternetTerminal'),
-  draw: () => void import('@/components/DrawTerminal'),
-};
+  }
+}
 
 interface TerminalState {
   id: number;
+  config: TerminalConfig;
   stackOffset: number;
   manualPosition?: { x: number; y: number };
-  headerText: string;
-  pathText: string;
-  branchText: string;
-  infoText: string;
-  projects?: Project[];
-  workExperience?: WorkExperience[];
-  startMaximized?: boolean;
 }
 
-interface Project {
-  title: string;
-  description: string;
-  repoUrl: string;
-  technologies: string;
-  projectLink?: string;
-}
-
-interface WorkExperience {
-  title: string;
-  company?: string;
-  duration: string;
-  description: string;
-  technologies?: string;
-  link: string;
-}
+type ArchiveWindow = TerminalState | { id: 'draw' } | { id: 'internet' };
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -103,48 +77,20 @@ const structuredData = {
   }
 };
 
+const webFonts = ['Inter', 'Space Mono', 'JetBrains Mono', 'Roboto Mono'];
+
 const BIRTH_DATE = new Date(2008, 11, 16);
 const AGE = calculateAge(BIRTH_DATE);
 
 export default function Archive() {
-  const { setIsTerminalOpen } = useTerminal();
-  const [terminals, setTerminals] = useState<TerminalState[]>([]);
-  const [drawTerminalOpen, setDrawTerminalOpen] = useState(false);
-  const [internetTerminalOpen, setInternetTerminalOpen] = useState(false);
+  const nextId = useRef(0);
+  const [windows, setWindows] = useState<ArchiveWindow[]>([]);
+  const [focused, setFocused] = useState<ArchiveWindow['id']>();
+  const active = windows.find(item => item.id === focused) ?? windows.at(-1);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [accentColor, setAccentColor] = useState<string>('#22D3EE');
-  const [fontFamily, setFontFamily] = useState<string>('"SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace');
-  const [bgStyle, setBgStyle] = useState<BgStyle>('grid');
-  const [bgColor, setBgColor] = useState<string>('#0a0a0a');
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-
-  useEffect(() => {
-    try {
-      const storedAccent = localStorage.getItem('siteAccentColor');
-      const storedFont = localStorage.getItem('siteFontFamily');
-      const storedBg = localStorage.getItem('siteBgStyle');
-      const storedBgColor = localStorage.getItem('siteBgColor');
-      const storedTheme = localStorage.getItem('siteTheme');
-      if (storedAccent) setAccentColor(storedAccent);
-      if (storedFont) setFontFamily(storedFont);
-      if (storedBg && storedBg in bgStyleConfig) setBgStyle(storedBg as BgStyle);
-      if (storedBgColor) setBgColor(storedBgColor);
-      if (storedTheme === 'light' || storedTheme === 'dark') setTheme(storedTheme);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    }
-    try { localStorage.setItem('siteTheme', theme); } catch {}
-  }, [theme]);
+  const preferences = useArchiveAppearance('site');
+  const { accentColor, fontFamily, bgColor, bgStyle } = preferences.appearance;
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 700);
@@ -153,84 +99,26 @@ export default function Archive() {
     return () => window.removeEventListener('resize', check);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.style.setProperty('--accent-color', accentColor);
-    const rgb = accentColor.replace('#', '');
-    if (rgb.length === 6) {
-      const r = parseInt(rgb.slice(0, 2), 16);
-      const g = parseInt(rgb.slice(2, 4), 16);
-      const b = parseInt(rgb.slice(4, 6), 16);
-      document.documentElement.style.setProperty('--accent-color-rgb', `${r}, ${g}, ${b}`);
+  async function openTerminal(fileId: FileId) {
+    if (fileId === 'draw' || fileId === 'internet') {
+      setWindows(prev => prev.some(item => item.id === fileId) ? prev : [...prev, { id: fileId }]);
+      setFocused(fileId);
+      return;
     }
-    try { localStorage.setItem('siteAccentColor', accentColor); } catch {}
-  }, [accentColor]);
 
-  useEffect(() => {
-    try { localStorage.setItem('siteFontFamily', fontFamily); } catch {}
-  }, [fontFamily]);
-
-  useEffect(() => { try { localStorage.setItem('siteBgStyle', bgStyle); } catch {} }, [bgStyle]);
-  useEffect(() => { try { localStorage.setItem('siteBgColor', bgColor); } catch {} }, [bgColor]);
-
-  const openTerminal = useCallback((fileId: string) => {
     const params = new URLSearchParams(window.location.search);
-    const manualX = params.get('tx');
-    const manualY = params.get('ty');
-    const parsedX = manualX !== null ? Number(manualX) : undefined;
-    const parsedY = manualY !== null ? Number(manualY) : undefined;
+    const x = Number(params.get('tx') ?? NaN);
+    const y = Number(params.get('ty') ?? NaN);
+    const manualPosition = Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 ? { x, y } : undefined;
+    const { fileConfigs } = await import('@/lib/fileConfigs');
+    const id = nextId.current++;
+    startTransition(() => {
+      setWindows(prev => [...prev, { id, config: fileConfigs[fileId], stackOffset: prev.length * 32, manualPosition }]);
+      setFocused(id);
+    });
+  }
 
-    if (fileId === 'draw') {
-      if (!document.querySelector('[data-draw-instance]')) {
-        startTransition(() => {
-          setDrawTerminalOpen(true);
-          setIsTerminalOpen(true);
-        });
-      }
-      return;
-    }
-
-    if (fileId === 'internet') {
-      if (!document.querySelector('[data-internet-instance]')) {
-        startTransition(() => {
-          setInternetTerminalOpen(true);
-          setIsTerminalOpen(true);
-        });
-      }
-      return;
-    }
-
-    void (async () => {
-      const { fileConfigs } = await import('@/lib/fileConfigs');
-      const fileConfig = fileConfigs.find((config) => config.id === fileId);
-      if (!fileConfig?.terminalConfig) return;
-
-      startTransition(() => {
-        setTerminals((prev) => {
-          const hasManualPosition =
-            typeof parsedX === 'number' &&
-            !Number.isNaN(parsedX) &&
-            typeof parsedY === 'number' &&
-            !Number.isNaN(parsedY);
-
-          const newTerminal: TerminalState = {
-            id: prev.length,
-            stackOffset: prev.length * 32,
-            ...(hasManualPosition ? { manualPosition: { x: parsedX, y: parsedY } } : {}),
-            headerText: fileConfig.terminalConfig.headerText,
-            pathText: fileConfig.terminalConfig.pathText,
-            branchText: fileConfig.terminalConfig.branchText,
-            infoText: fileConfig.terminalConfig.infoText,
-            projects: fileConfig.terminalConfig.projects,
-            workExperience: fileConfig.terminalConfig.workExperience,
-            startMaximized: fileId === 'projects',
-          };
-          return [...prev, newTerminal];
-        });
-        setIsTerminalOpen(true);
-      });
-    })();
-  }, [setIsTerminalOpen]);
-
+  const webFont = webFonts.find(name => fontFamily.includes(name))?.replaceAll(' ', '+');
   const bgCfg = bgStyleConfig[bgStyle] ?? bgStyleConfig.none;
   const backgroundStyle = { backgroundColor: bgColor, backgroundImage: bgCfg.image, backgroundSize: bgCfg.size, fontFamily };
 
@@ -239,32 +127,12 @@ export default function Archive() {
       <Head>
         <title>archive</title>
         <link rel="shortcut icon" href="/favicon.png" />
-        {fontFamily.includes('Inter') && (
+        {webFont && (
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
             <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+            <link href={`https://fonts.googleapis.com/css2?family=${webFont}:wght@400;500;600;700&display=swap`} rel="stylesheet" />
           </>
-        )}
-        {fontFamily.includes('Space Mono') && (
-          <>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
-          </>
-        )}
-        {fontFamily.includes('SF Mono') && (
-          <>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
-          </>
-        )}
-        {fontFamily.includes('JetBrains Mono') && (
-          <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-        )}
-        {fontFamily.includes('Roboto Mono') && (
-          <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
         )}
         <script
           type="application/ld+json"
@@ -276,7 +144,7 @@ export default function Archive() {
         className="min-h-screen min-h-[100dvh] w-full relative flex items-center justify-center px-3 sm:px-0"
         style={backgroundStyle}
       >
-        <div className="relative w-full max-w-[1100px]">
+        <div className="relative w-full max-w-[1100px] pb-20 sm:pb-0">
           <h1 className="text-3xl sm:text-5xl font-bold text-center text-foreground mb-4 sm:mb-6 tracking-tight">
             advay chandorkar
           </h1>
@@ -298,7 +166,7 @@ export default function Archive() {
               </div>
             </div>
           </div>
-          <div className="absolute left-1/2 transform -translate-x-1/2 mt-2 flex gap-3 sm:gap-4 flex-wrap justify-center max-w-[92vw] px-2">
+          <div className="mt-2 flex w-full flex-wrap justify-center gap-3 px-2 sm:absolute sm:gap-4">
             {fileManifest.map((file, index) => (
               <File
                 key={file.id}
@@ -308,65 +176,36 @@ export default function Archive() {
                 imageSrc={file.imageSrc}
                 id={file.id}
                 eager={index < 2}
-                onPrefetch={() => prefetchById[file.id]?.()}
+                onPrefetch={() => prefetch(file.id)}
               />
             ))}
           </div>
-          {internetTerminalOpen && (
-            <InternetTerminal
-              onClose={() => setInternetTerminalOpen(false)}
-              headerText="advaychandorkar@personalsite: ~/internet/browser"
-            />
-          )}
-          {drawTerminalOpen && (
-            <DrawTerminal
-              onClose={() => setDrawTerminalOpen(false)}
-              headerText="advaychandorkar@personalsite: ~/games/draw.exe"
-            />
-          )}
         </div>
-        {terminals.map((terminal) => (
-          <Terminal
-            key={terminal.id}
-            onClose={() => setTerminals((prev) => prev.filter((t) => t.id !== terminal.id))}
-            headerText={terminal.headerText}
-            pathText={terminal.pathText}
-            branchText={terminal.branchText}
-            infoText={terminal.infoText}
-            projects={terminal.projects}
-            workExperience={terminal.workExperience}
-            startMaximized={terminal.startMaximized}
-            stackOffset={isMobile ? 0 : terminal.stackOffset}
-            initialX={isMobile ? undefined : terminal.manualPosition?.x}
-            initialY={isMobile ? undefined : terminal.manualPosition?.y}
-          />
-        ))}
+        {windows.map(item => {
+          const props = {
+            active: item === active && !isPaletteOpen,
+            onActivate: () => setFocused(item.id),
+            onClose: () => setWindows(prev => prev.filter(other => other.id !== item.id)),
+          };
+          if (item.id === 'internet') return <InternetTerminal key={item.id} {...props} />;
+          if (item.id === 'draw') return <DrawTerminal key={item.id} {...props} />;
+          return (
+            <Terminal
+              key={item.id}
+              {...props}
+              config={item.config}
+              fontFamily={fontFamily}
+              isMobile={isMobile}
+              stackOffset={isMobile ? 0 : item.stackOffset}
+              manualPosition={isMobile ? undefined : item.manualPosition}
+            />
+          );
+        })}
       </div>
-      <Footer accentColorProp={accentColor} setAccentColorProp={setAccentColor} theme={theme} setThemeProp={setTheme} />
-      <SelectionBox />
+      <Footer accentColor={accentColor} setAccentColor={color => preferences.update({ accentColor: color })} />
       <ShortcutHint onOpen={() => setIsPaletteOpen(true)} />
       {isPaletteOpen && (
-        <CommandPalette
-          isOpen={isPaletteOpen}
-          onClose={() => setIsPaletteOpen(false)}
-          accentColor={accentColor}
-          setAccentColor={setAccentColor}
-          fontFamily={fontFamily}
-          setFontFamily={setFontFamily}
-          bgStyle={bgStyle}
-          setBgStyle={setBgStyle}
-          bgColor={bgColor}
-          setBgColor={setBgColor}
-          theme={theme}
-          setTheme={setTheme}
-          onReset={() => {
-            setAccentColor("#22D3EE");
-            setFontFamily('"SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace');
-            setBgStyle("grid");
-            setBgColor("#0a0a0a");
-            setTheme("dark");
-          }}
-        />
+        <CommandPalette {...preferences} onClose={() => setIsPaletteOpen(false)} />
       )}
     </main>
   );

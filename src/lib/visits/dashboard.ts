@@ -250,21 +250,59 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
     return selected.every((key) => key === skip || v[key] === filters[key]
       || (legacyPlace && key === "place" && locationLabel({ city: v.city, region: null, country: v.country }) === filters.place));
   }
-  const trafficRows = candidates.filter((visit) => matches(visit));
-  const byTraffic = candidates.filter((v) => matchesTraffic(v.trafficKind, filters.traffic));
-  const filtered = byTraffic.filter((v) => matches(v));
+  const trafficCounts = new Map<TrafficKind, number>();
+  const byTraffic: ClassifiedVisit[] = [];
+  const filtered: ClassifiedVisit[] = [];
+  for (const visit of candidates) {
+    const included = matches(visit);
+    const kind = visit.trafficKind;
+    if (included) trafficCounts.set(kind, (trafficCounts.get(kind) ?? 0) + 1);
+    if (!matchesTraffic(kind, filters.traffic)) continue;
+    byTraffic.push(visit);
+    if (included) filtered.push(visit);
+  }
   const reports = {} as Record<BreakdownKey, Row[]>;
   for (const key of breakdownKeys) {
     const rows = filters[key] ? byTraffic.filter((v) => matches(v, key)) : filtered;
     reports[key] = breakdown(rows, key, filters[key]);
   }
-  const browserRows = filtered.filter((v) => trafficGroup(v.trafficKind) === "browser");
-  const sessionIds = browserRows.map((v) => v.sessionId).filter(Boolean);
+  const arrivals = new Set<Entry>();
+  const sessions = new Set<string>();
+  const networks = new Set<string>();
+  const totals = { today: 0, browserViews: 0, interactions: 0, sessionViews: 0, knownSources: 0, publicIps: 0, withNetwork: 0 };
+  // Toronto midnight is always on an hour boundary, even across a DST change.
+  const localDays = new Map<number, string>();
+  function localDay(at: number) {
+    const hour = Math.floor(at / 3_600_000);
+    let date = localDays.get(hour);
+    if (!date) {
+      date = dayKey.format(at);
+      localDays.set(hour, date);
+    }
+    return date;
+  }
+  for (const visit of filtered) {
+    if (localDay(visit.at) === todayKey) totals.today++;
+    if (visit.network) {
+      totals.withNetwork++;
+      networks.add(visit.network);
+    }
+    if (visit.connection?.publicIp) totals.publicIps++;
+    if (visit.sourceKey !== "unknown") totals.knownSources++;
+    if (trafficGroup(visit.trafficKind) !== "browser") continue;
+    totals.browserViews++;
+    if (visit.entry) arrivals.add(visit.entry);
+    if (visit.trafficKind === "interaction") totals.interactions++;
+    if (visit.sessionId) {
+      sessions.add(visit.sessionId);
+      totals.sessionViews++;
+    }
+  }
   const start = after ? filtered.findIndex((v) => v.id === after) + 1 : 0;
   const visible = filtered.slice(start, start + MAX_RECENT);
   const days: Day[] = [];
   for (const visit of visible) {
-    const key = dayKey.format(visit.at);
+    const key = localDay(visit.at);
     const label = key === todayKey ? "today" : key === yesterdayKey ? "yesterday" : dayLabel.format(visit.at).toLowerCase();
     if (days.at(-1)?.label !== label) days.push({ label, visits: [] });
     days.at(-1)!.visits.push(recentView(visit));
@@ -283,16 +321,10 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
   return {
     filters,
     total: filtered.length,
-    today: filtered.filter((v) => dayKey.format(v.at) === todayKey).length,
-    browserViews: browserRows.length,
-    arrivals: new Set(browserRows.map((v) => v.entry).filter(Boolean)).size,
-    interactions: browserRows.filter((v) => v.trafficKind === "interaction").length,
-    sessions: new Set(sessionIds).size,
-    sessionViews: sessionIds.length,
-    networks: new Set(filtered.map((v) => v.network).filter(Boolean)).size,
-    knownSources: filtered.filter((v) => v.sourceKey !== "unknown").length,
-    publicIps: filtered.filter((v) => v.connection?.publicIp).length,
-    withNetwork: filtered.filter((v) => v.network).length,
+    ...totals,
+    arrivals: arrivals.size,
+    sessions: sessions.size,
+    networks: networks.size,
     placePoints: reportSection(filters) === "places" ? placePoints(filtered, local) : null,
     cityEdition: local ? cities?.edition ?? null : null,
     reports,
@@ -304,7 +336,8 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
     newest: after ? filterHref(filters) : null,
     active,
     trafficLinks: options.map(([value, label]) => ({
-      label, count: trafficRows.filter((visit) => matchesTraffic(visit.trafficKind, value)).length,
+      label,
+      count: [...trafficCounts].reduce((sum, [kind, count]) => matchesTraffic(kind, value) ? sum + count : sum, 0),
       href: filterHref(filters, { traffic: value === "browser" ? null : value }),
       active: value === current,
     })),

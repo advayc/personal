@@ -1,5 +1,3 @@
-import React, { useRef } from "react";
-import clsx from "clsx";
 import Image from 'next/image';
 
 interface FileProps {
@@ -21,33 +19,17 @@ export default function File({
   eager = false,
   onPrefetch,
 }: FileProps) {
-  const fileRef = useRef<HTMLDivElement>(null);
-
-  const open = () => {
-    if (filename === 'draw.exe') {
-      const existingDraw = document.querySelector('[data-draw-instance]');
-      if (!existingDraw) setWindowOpen();
-      return;
-    }
-    setWindowOpen();
-  };
-
   return (
     <div
-      ref={fileRef}
       data-file-icon
       data-file-id={id}
-      className={clsx(
-        "cursor-pointer pt-2 border border-dotted border-transparent transition-colors duration-200",
-        "hover:bg-[rgba(var(--accent-color-rgb),0.21)] hover:border-[var(--accent-color)] text-foreground"
-      )}
+      className="cursor-pointer pt-2 border border-dotted border-transparent transition-colors duration-200 hover:bg-[rgba(var(--accent-color-rgb),0.21)] hover:border-[var(--accent-color)] text-foreground"
       onPointerEnter={onPrefetch}
       onFocus={onPrefetch}
     >
       <button
-        className={clsx("custom-focus w-full", className)}
-        onClick={open}
-        onDoubleClick={open}
+        className={`custom-focus w-full ${className}`}
+        onClick={event => { if (event.detail < 2) setWindowOpen(); }}
       >
         <Image
           src={imageSrc}

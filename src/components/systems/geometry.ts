@@ -1,16 +1,26 @@
-// Built from the anatomy skill's isometric geometry kit. All coordinates are world-space.
 import * as k from "./iso-kit";
 export { k };
-export const P: k.Projection = {
+const P: k.Projection = {
   origin: [300, 230],
   scale: 1.35,
   azimuth: 45,
   elevation: 30,
 };
-export const solid = (p: k.SolidPaths, lit = false) =>
-  k.solidSvg(p, { tone: "mid", lit });
+function solid(paths: k.SolidPaths, lit: boolean) {
+  const parts = [`<path class="iso-fill" d="${paths.fill}"/>`];
+  paths.shades.forEach((d, shade) => {
+    if (d) parts.push(`<path class="iso-shade" data-shade="${shade}" d="${d}"/>`);
+  });
+  parts.push(`<path class="iso-top" d="${paths.top}"/>`);
+  if (paths.crease) parts.push(`<path class="iso-line iso-crease" data-tone="faint" d="${paths.crease}"/>`);
+  if (paths.bevel) parts.push(`<path class="iso-line iso-bevel" data-tone="faint" d="${paths.bevel}"/>`);
+  parts.push(`<path class="iso-line iso-edge" data-tone="mid" d="${paths.outline}"/>`);
+  return `<g class="iso-solid"${lit ? ' data-lit=""' : ''}>${parts.join("")}</g>`;
+}
+
 export const line = (d: string, lit = false) =>
-  k.lineSvg(d, { tone: lit ? "lit" : "lo" });
+  `<path class="iso-line" data-tone="${lit ? "lit" : "lo"}" d="${d}"/>`;
+
 export const box = (
   x: number,
   y: number,
@@ -30,7 +40,7 @@ export const disc = (
   p = P,
   lit = false,
 ) => solid(k.cylinder(x, y, r, z, h, p, 48, 0.5), lit);
-export function screw(x: number, y: number, z: number, p = P) {
+function screw(x: number, y: number, z: number, p = P) {
   return (
     disc(x, y, z, 2.1, 0.6, p) +
     line(k.lineOnTop([x - 1.1, y], [x + 1.1, y], z + 0.7, p))
@@ -63,7 +73,7 @@ export function board(w = 210, d = 160, p = P) {
     s += screw(x, y, 0.2, p);
   return s;
 }
-export function topMatrix(z: number, p = P) {
+function topMatrix(z: number, p = P) {
   const a = k.iso([0, 0, z], p),
     x = k.iso([1, 0, z], p),
     y = k.iso([0, 1, z], p);

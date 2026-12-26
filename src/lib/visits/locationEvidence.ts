@@ -15,6 +15,8 @@ export type Estimate = Pick<IpLocation, "country" | "city" | "region" | "coordin
 
 const countries = new Intl.DisplayNames("en-CA", { type: "region" });
 
+const regionNames = new Map<string, string>();
+
 export function countryCode(value: unknown) {
   return typeof value === "string" && /^[A-Z]{2}$/.test(value) && value !== "ZZ" && value !== "XX" ? value : null;
 }
@@ -31,7 +33,8 @@ export function locationCoordinates(latitude: unknown, longitude: unknown, round
 
 export function locationLabel({ city, region, country }: Pick<Visit, "city" | "region" | "country">) {
   const code = countryCode(country);
-  return [...new Set([city, region, code && countries.of(code)].filter(Boolean))].join(", ") || "unknown";
+  if (code && !regionNames.has(code)) regionNames.set(code, countries.of(code) ?? code);
+  return [...new Set([city, region, code && regionNames.get(code)].filter(Boolean))].join(", ") || "unknown";
 }
 
 export function captureEstimate(visit: Visit): Estimate | null {

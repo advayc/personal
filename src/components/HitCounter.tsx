@@ -4,10 +4,8 @@ import { browserOptsOut } from '@/lib/visits/shared';
 interface HitCounterProps {
   id: string;
   className?: string;
-  initiallyFetchOnly?: boolean;
   variant?: 'default' | 'hero';
   fontFamily?: string;
-  showLabel?: boolean;
 }
 
 const READ_CACHE_MS = 15_000;
@@ -63,7 +61,7 @@ function reserveSessionHit(id: string) {
   }
 }
 
-const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFetchOnly = false, variant = 'default', fontFamily, showLabel = true }) => {
+const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', variant = 'default', fontFamily }) => {
   const [result, setResult] = useState<{ id: string; hits: number | null }>();
   const hits = result?.id === id ? result.hits : undefined;
 
@@ -80,7 +78,7 @@ const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFe
       started = true;
       stopWaiting();
 
-      const increment = process.env.NODE_ENV !== 'development' && !initiallyFetchOnly
+      const increment = process.env.NODE_ENV !== 'development'
         && !browserOptsOut() && !navigator.webdriver && reserveSessionHit(id);
       const first = await resolveHits(id, increment);
       const value = first ?? (increment ? await resolveHits(id, false) : null);
@@ -111,43 +109,23 @@ const HitCounter: React.FC<HitCounterProps> = ({ id, className = '', initiallyFe
       cancelScheduled?.();
       stopWaiting();
     };
-  }, [id, initiallyFetchOnly]);
+  }, [id]);
 
   const count = hits === undefined ? '…' : hits === null ? '—' : hits.toLocaleString('en-US');
   const label = hits === undefined ? 'Loading visit count' : hits === null ? 'Visit count unavailable' : `Recorded visits: ${count}`;
 
-  if (variant === 'hero') {
-    return (
-      <div
-        className={`select-none cursor-pointer flex items-center justify-center gap-2 mt-0 mx-auto w-fit${className ? ` ${className}` : ''}`}
-        aria-label={label}
-        style={fontFamily ? { fontFamily } : undefined}
-      >
-        <span className="text-primary text-base sm:text-base">visits —</span>
-        <span
-          className="font-bold text-base sm:text-base tabular-nums transition duration-200 hover:underline"
-          style={{
-            color: 'var(--accent-color)',
-            textDecorationColor: 'var(--accent-color)',
-            textDecorationStyle: 'dotted',
-            textUnderlineOffset: '3px',
-          }}
-        >
-          {count}
-        </span>
-      </div>
-    );
-  }
-
+  const hero = variant === 'hero';
   return (
     <div
-      className={`select-none cursor-pointer inline-flex items-center gap-2 text-xs font-mono tracking-wide ${className}`}
+      className={`select-none cursor-pointer items-center gap-2 ${hero
+        ? 'flex justify-center mt-0 mx-auto w-fit text-base'
+        : 'inline-flex text-xs font-mono tracking-wide'} ${className}`}
       aria-label={label}
-      style={fontFamily ? { fontFamily } : undefined}
+      style={{ fontFamily }}
     >
-      {showLabel && <span className="opacity-70">visits</span>}
+      {hero && <span className="text-primary">visits —</span>}
       <span
-        className="tabular-nums font-semibold transition duration-200 hover:underline"
+        className={`tabular-nums transition duration-200 hover:underline ${hero ? 'font-bold' : 'font-semibold'}`}
         style={{
           color: 'var(--accent-color)',
           textDecorationColor: 'var(--accent-color)',
