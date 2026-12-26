@@ -114,8 +114,11 @@ try {
   assert.equal(await button("Back").isDisabled(), true);
   await navigate(() => button("Close tab").last().click(), "https://example.org/page");
   assert.equal(await address.inputValue(), "example.org/page");
-  assert.equal(loads.filter(url => url === "https://example.org").length, 2);
-  assert.ok(!loads.includes("https://apple.com"));
+  assert.deepEqual(loads, [
+    "https://example.org", "https://example.org/page",
+    "https://example.org", "https://example.org/page",
+    "https://www.bing.com", "https://example.org/page",
+  ]);
   await button("Close").click();
   await windows.waitFor({ state: "detached" });
   await button("Choose accent color").click();
