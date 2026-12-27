@@ -88,6 +88,62 @@ try {
   await canvas.dblclick({ position: { x: 150, y: 80 } });
   await page.getByLabel("Drawing text entry").press("Escape");
   await canvas.waitFor();
+
+  // Round-trip a full stack of overlapping strokes, a text entry and a clear.
+  await canvas.dblclick({ position: { x: 95, y: 55 } });
+  await page.getByLabel("Drawing text entry").fill("Archive");
+  await page.getByLabel("Drawing text entry").press("Enter");
+  const frames = [filled, await bitmap()];
+  assert.notEqual(frames[1], filled);
+  await button("clear").click();
+  frames.push(await bitmap());
+  await button("highlight").click();
+  const rect = await canvas.boundingBox();
+  const move = (x, y) => page.mouse.move(rect.x + x, rect.y + y);
+  for (let i = 0; i < 23; i++) {
+    if (i === 14) await button("eraser").click();
+    const x = 25 + (i < 14 ? i : 27 - i) * 3;
+    await move(x, 40);
+    await page.mouse.down();
+    await move(x + 30, 65);
+    await page.mouse.up();
+    frames.push(await bitmap());
+  }
+  await canvas.evaluate(el => {
+    const ctx = el.getContext("2d");
+    const read = ctx.getImageData.bind(ctx);
+    el.readPixels = 0;
+    ctx.getImageData = (x, y, width, height) => {
+      el.readPixels += width * height;
+      return read(x, y, width, height);
+    };
+  });
+  for (const redo of [false, true]) {
+    for (let i = 1; i <= 26; i++) {
+      await page.keyboard.press(redo ? "Control+Shift+z" : "Control+z");
+      const step = Math.min(i, 25);
+      assert.ok(await bitmap() === frames[redo ? step : 25 - step], `${redo ? "redo" : "undo"} ${i}`);
+    }
+  }
+  const framesRead = await canvas.evaluate(el => {
+    delete el.getContext("2d").getImageData;
+    return el.readPixels / (el.width * el.height);
+  });
+  assert.ok(framesRead >= 4 && framesRead < 5, "Only text and clear should read full frames on undo and redo");
+
+  // A held pointer can keep drawing outside the previous stroke's bounds after undo.
+  await button("brush").click();
+  await canvas.click({ position: { x: 40, y: 40 } });
+  await move(320, 180);
+  await page.mouse.down();
+  await page.keyboard.press("Control+z");
+  await move(365, 200);
+  await page.mouse.up();
+  const continued = await bitmap();
+  await button("undo").click();
+  assert.equal(await bitmap(), frames.at(-1));
+  await button("redo").click();
+  assert.equal(await bitmap(), continued);
   await button("Close").click();
 
   await page.evaluate(() => localStorage.setItem("ie-tabs", JSON.stringify([

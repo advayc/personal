@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
+import { snapshot, type DrawHistory } from '@/lib/drawHistory';
 import { brushPixel, floodFill } from '@/lib/floodFill';
 
 export type Tool = 'brush' | 'fill' | 'eraser' | 'highlight' | 'text';
@@ -11,12 +12,8 @@ interface DrawProps {
   activeTool: Tool;
   activeColor: string;
   brushSize: number;
-  pushHistory: (frame: ImageData) => void;
+  history: DrawHistory;
   onText: (position: { x: number; y: number }) => void;
-}
-
-export function snapshot(ctx: CanvasRenderingContext2D) {
-  return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
 function point(event: MouseEvent<HTMLCanvasElement>) {
@@ -28,7 +25,7 @@ function point(event: MouseEvent<HTMLCanvasElement>) {
   };
 }
 
-export default function Draw({ canvasRef, width, height, backgroundColor, activeTool, activeColor, brushSize, pushHistory, onText }: DrawProps) {
+export default function Draw({ canvasRef, width, height, backgroundColor, activeTool, activeColor, brushSize, history, onText }: DrawProps) {
   const stroke = useRef<number | null>(null);
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
@@ -42,18 +39,18 @@ export default function Draw({ canvasRef, width, height, backgroundColor, active
       const pixels = new Uint32Array(image.data.buffer);
       const color = brushPixel(activeColor);
       if (pixels[y * width + x] === color) return;
-      pushHistory(new ImageData(image.data.slice(), width, height));
+      history.push(new ImageData(image.data.slice(), width, height));
       floodFill(pixels, width, x, y, color);
       ctx.putImageData(image, 0, 0);
       return;
     }
 
-    pushHistory(snapshot(ctx));
     canvas.setPointerCapture(event.pointerId);
     stroke.current = event.pointerId;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineWidth = activeTool === 'highlight' ? brushSize * 3 : brushSize;
+    history.startStroke(ctx, x, y);
     ctx.globalAlpha = activeTool === 'highlight' ? 0.3 : 1;
     ctx.globalCompositeOperation = activeTool === 'eraser' ? 'destination-out' : 'source-over';
     ctx.strokeStyle = ctx.fillStyle = activeColor;
@@ -68,6 +65,7 @@ export default function Draw({ canvasRef, width, height, backgroundColor, active
     if (stroke.current !== event.pointerId) return;
     const ctx = event.currentTarget.getContext('2d')!;
     const { x, y } = point(event);
+    history.extendStroke(x, y);
     ctx.lineTo(x, y);
     ctx.stroke();
     ctx.beginPath();
@@ -78,6 +76,7 @@ export default function Draw({ canvasRef, width, height, backgroundColor, active
     if (stroke.current !== event.pointerId) return;
     stroke.current = null;
     event.currentTarget.getContext('2d')!.restore();
+    history.endStroke();
   }
 
   return (

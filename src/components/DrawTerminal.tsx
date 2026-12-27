@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, useDragControls } from 'framer-motion';
-import Draw, { snapshot, type Tool } from './Draw';
+import { DrawHistory, snapshot } from '@/lib/drawHistory';
+import Draw, { type Tool } from './Draw';
 import WindowTitleBar, { type ArchiveWindowProps } from './WindowTitleBar';
 
 const COLOR_PALETTE = ['#ffffff', '#000000', '#ff4757', '#ffa502', '#ffdd59', '#2ed573', '#1e90ff', '#3742fa', '#a55eea', '#ff6b81', '#70a1ff', '#2f3542'];
@@ -23,8 +24,7 @@ export default function DrawTerminal({ active, onClose, onActivate }: ArchiveWin
   const [backgroundColor, setBackgroundColor] = useState('#151515');
   const [brushSize, setBrushSize] = useState(2);
   const [textEntries, setTextEntries] = useState<Array<{ x: number; y: number; id: string }>>([]);
-  const undoStack = useRef<ImageData[]>([]);
-  const redoStack = useRef<ImageData[]>([]);
+  const [history] = useState(() => new DrawHistory());
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragControls = useDragControls();
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
@@ -44,25 +44,15 @@ export default function DrawTerminal({ active, onClose, onActivate }: ArchiveWin
     return () => window.removeEventListener('resize', resize);
   }, []);
 
-  function pushHistory(frame: ImageData) {
-    undoStack.current.push(frame);
-    if (undoStack.current.length > 25) undoStack.current.shift();
-    redoStack.current.length = 0;
-  }
-
   const restore = useCallback((redo: boolean) => {
     const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    const frame = (redo ? redoStack : undoStack).current.pop();
-    if (!frame) return;
-    (redo ? undoStack : redoStack).current.push(snapshot(ctx));
-    ctx.putImageData(frame, 0, 0);
-  }, []);
+    if (ctx) history.restore(ctx, redo);
+  }, [history]);
 
   function clearCanvas() {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
-    pushHistory(snapshot(ctx));
+    history.push(snapshot(ctx));
     ctx.clearRect(0, 0, bitmap.width, bitmap.height);
   }
 
@@ -220,7 +210,7 @@ export default function DrawTerminal({ active, onClose, onActivate }: ArchiveWin
               activeTool={activeTool}
               activeColor={activeColor}
               brushSize={brushSize}
-              pushHistory={pushHistory}
+              history={history}
               onText={point => {
                 const entry = { ...point, id: crypto.randomUUID() };
                 setTextEntries(prev => [...prev, entry]);
@@ -239,7 +229,7 @@ export default function DrawTerminal({ active, onClose, onActivate }: ArchiveWin
                   const value = event.currentTarget.value;
                   const ctx = canvasRef.current?.getContext('2d');
                   if (event.key === 'Enter' && ctx && value.trim()) {
-                    pushHistory(snapshot(ctx));
+                    history.push(snapshot(ctx));
                     ctx.save();
                     ctx.font = `${Math.max(12, brushSize * 4)}px monospace`;
                     ctx.fillStyle = activeColor;
