@@ -30,6 +30,12 @@
 .writing-toc a { color:var(--muted); font:13px/1.45 var(--writing-body-font); text-decoration:none; transition:color 130ms ease; }.writing-toc a:hover,.writing-toc a:focus-visible,.writing-toc a.is-active { color:var(--accent); }
 .writing-toc-level-3 { padding-left:9px; }.writing-toc-level-4 { padding-left:17px; }.writing-toc-mobile { display:none; }
 .writing-body { grid-column:2; width:min(68ch,100%); max-width:70ch; min-width:0; margin:0; padding-top:1px; font-family:var(--writing-body-font); font-size:16px; line-height:1.72; }
+/* Keep the portfolio's 360ms default, but apply font metrics, ch/em lengths and
+   equation offsets in one layout. The studies' explicit transitions below win. */
+.writing-body, .writing-body * {
+  transition: all 360ms, font-size 0s, line-height 0s, letter-spacing 0s, width 0s, max-width 0s,
+    margin 0s, padding 0s, height 0s, vertical-align 0s, top 0s;
+}
 .writing-body.typeface-serif { --writing-body-font:Georgia,"Times New Roman",serif; }
 .writing-body.typeface-sans { --writing-body-font:"Helvetica Neue",Helvetica,ui-sans-serif,sans-serif; }
 .writing-body.typeface-mono { --writing-body-font:var(--writing-mono-font); font-size:14px; line-height:1.9; }

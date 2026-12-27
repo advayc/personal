@@ -86,11 +86,19 @@ try {
 
   const light = await fills();
   await page.locator(".writing-font-picker summary").click();
+  await page.locator(".writing-body").evaluate(el => {
+    window.fontTransitions = new Set();
+    el.addEventListener("transitionrun", event => {
+      if (/^(font-size|line-height|width|max-width|height|margin-|padding-|vertical-align|top|letter-spacing)/.test(event.propertyName)) {
+        window.fontTransitions.add(event.propertyName);
+      }
+    });
+  });
   await page.locator(".writing-font-option-mono").click();
-  await page.locator(".writing-body").evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await painted(light);
+  assert.deepEqual(await page.evaluate(() => [...window.fontTransitions]), [], "changing fonts should not animate article layout");
   const mono = await fills();
-  assert.equal(mono - light, initial, "the font transition should produce one final paint");
+  assert.equal(mono - light, initial, "the font change should produce one final paint");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 819, deviceScaleFactor: 3, mobile: false });
   await painted(mono);

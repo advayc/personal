@@ -586,7 +586,7 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
       draw();
     };
     watchResolution();
-    // The font picker animates the article width. Repaint once it settles.
+    // Coalesce resize notifications as the article width settles.
     let resizeTimer: number;
     const resize = new ResizeObserver(() => {
       window.clearTimeout(resizeTimer);
