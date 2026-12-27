@@ -228,6 +228,32 @@ test("a city without a recorded region stays separate when following a map filte
   const filter = { place: "Kingston, Canada" };
   assert.deepEqual(views(report([full, partial], filter)).map((row) => row.id), [partial.id]);
   assert.deepEqual(views(report([full], filter)).map((row) => row.id), [full.id]);
+  const older = { ...partial, at: now - 86_400_001, sessionId: otherTab };
+  assert.equal(report([older, full], { ...filter, period: "24h", session: tab }).total, 0);
+});
+
+test("time and tab filters limit lookups while retaining full journeys and address counts", () => {
+  const networkCalls = [], cityCalls = [];
+  const networks = { lookup(ip) { networkCalls.push(ip); return { asn: 64500 }; } };
+  const cities = { lookup(ip) { cityCalls.push(ip); return { city: "Toronto", country: "CA" }; } };
+  const rows = [
+    visit(1, { at: now - 86_400_002, sequence: 1, ip: "1.1.1.1", referrer: "github.com" }),
+    visit(2, { at: now - 86_400_001, sessionId: otherTab, ip: "::ffff:808:808" }),
+    visit(3, { at: now - 86_400_000, sequence: 3, path: "/writing", navigation: "spa" }),
+    visit(4, { sessionId: otherTab, ip: "9.9.9.9" }),
+    visit(5, { sequence: 2, path: "/projects", navigation: "spa", ip: "::ffff:8.8.8.8" }),
+    visit(6, { traffic: "bot" }),
+  ];
+  const filters = readFilters({ period: "24h", session: tab, geo: "dbip", q: "AS64500", page: "/writing" });
+  const summary = buildDashboard(rows.reverse(), filters, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8"]);
+  assert.deepEqual(summary.reports.page.map((row) => row.label), ["/projects", "/writing"]);
+  const [view] = views(summary);
+  assert.equal(view.addressViews, 4);
+  assert.equal(view.sourceKey, "github");
+  assert.equal(view.position, 3);
+  assert.deepEqual(view.journey.paths, ["/", "/projects", "/writing"]);
 });
 
 test("arrival attribution precedes date, page, traffic, campaign and organization filters", () => {
