@@ -1,6 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const isRead = req.method === 'GET' || req.method === 'HEAD';
+  if (isRead && res.destroyed) return;
+
   const rawTarget = req.query.url;
   if (Array.isArray(rawTarget)) {
     res.status(400).json({ error: 'url param must be a single string' });
@@ -127,6 +130,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return;
   }
 
+  // The incoming request can finish long before the client receives a response.
+  const controller = isRead ? new AbortController() : undefined;
+  const signal = controller?.signal;
+  const cancelRead = () => {
+    if (!res.writableFinished) controller?.abort();
+  };
+  if (isRead) res.once('close', cancelRead);
+
   try {
     const headers: HeadersInit = {
       'User-Agent':
@@ -177,13 +188,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const response = await fetch(safeTarget, { 
       headers,
+      signal,
       method: req.method !== 'OPTIONS' ? req.method : 'GET',
       body: req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' ? JSON.stringify(req.body) : undefined,
       redirect: 'follow',
       credentials: 'include'
     });
+    if (signal?.aborted) return;
 
     if (!response.ok) {
+      // The error and fallback responses below never use the upstream body.
+      if (isRead) void response.body?.cancel().catch(() => {});
       // Handle errors gracefully without failing the entire request
       console.error(`Fetch failed for ${target}: ${response.status} ${response.statusText}`);
       
@@ -255,6 +270,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (isHTML) {
       let body = await response.text();
+      if (signal?.aborted) return;
       
       const targetDomain = new URL(target).origin;
       body = body.replace(
@@ -681,6 +697,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.send(body);
     } else if (isCSS) {
       const cssText = await response.text();
+      if (signal?.aborted) return;
       const targetDomain = new URL(target).origin;
       
       let rewritten = cssText.replace(
@@ -713,6 +730,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.send(rewritten);
     } else if (isJS) {
       let js = await response.text();
+      if (signal?.aborted) return;
       
       // Don't try to rewrite JavaScript - it's too risky and causes regex errors
       // The shim in HTML pages handles fetch/XHR proxying
@@ -728,26 +746,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                             contentType.includes('application/font') ||
                             contentType.includes('application/octet-stream');
 
+        res.setHeader('Content-Type', contentType);
         if (isBinaryFile) {
-          res.setHeader('Content-Type', contentType);
           res.setHeader('Cache-Control', 'public, max-age=86400');
           const contentLength = response.headers.get('content-length');
           if (contentLength) res.setHeader('Content-Length', contentLength);
-          const arrayBuffer = await response.arrayBuffer();
-          const buffer = Buffer.from(arrayBuffer);
-          res.send(buffer);
-        } else {
-          res.setHeader('Content-Type', contentType);
-          const arrayBuffer = await response.arrayBuffer();
-          const buffer = Buffer.from(arrayBuffer);
-          res.send(buffer);
         }
+        const arrayBuffer = await response.arrayBuffer();
+        if (signal?.aborted) return;
+        res.send(Buffer.from(arrayBuffer));
       } catch (err: any) {
+        if (signal?.aborted) return;
         console.error('Error streaming response:', err);
         res.status(500).json({ error: `Error processing response: ${err.message || 'Unknown error'}` });
       }
     }
   } catch (err: any) {
+    if (signal?.aborted) return;
     console.error('Proxy error:', {
       message: err.message,
       code: err.code,
@@ -773,5 +788,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         target: target
       } : undefined
     });
+  } finally {
+    if (isRead) res.off('close', cancelRead);
   }
 }
