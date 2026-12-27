@@ -20,6 +20,12 @@ function timeLabel(seconds: number) {
   return Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0");
 }
 
+function releasePreview(video: HTMLVideoElement) {
+  // Pausing alone lets the browser keep downloading the clip.
+  video.removeAttribute("src");
+  video.load();
+}
+
 export function DemoPlayer({
   id, title, src, previewSrc = src, poster, duration, caption, chapters, thumbnail, priority,
 }: PlayerProps) {
@@ -41,7 +47,13 @@ export function DemoPlayer({
 
   useEffect(() => {
     const video = preview.current;
-    if (!video || !requested || hold || open) return;
+    if (!video || hold || open) return;
+    if (!requested) {
+      // Let a quick pointer/focus handoff reuse the request. Keep played clips resumable.
+      if (!video.hasAttribute("src") || video.played.length) return;
+      const release = window.setTimeout(() => releasePreview(video), 45);
+      return () => window.clearTimeout(release);
+    }
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -62,7 +74,7 @@ export function DemoPlayer({
       // Skip fly-by hovers on the project list.
       timer = window.setTimeout(() => {
         video.muted = true;
-        if (video.getAttribute("src") !== previewSrc) video.src = previewSrc;
+        if (video.getAttribute("src") !== previewSrc || (compact && video.error)) video.src = previewSrc;
         void video.play().catch(() => {});
       }, compact ? 160 : 0);
     };
@@ -84,6 +96,13 @@ export function DemoPlayer({
       video.pause();
     };
   }, [previewSrc, requested, hold, open, compact]);
+
+  useEffect(() => {
+    const video = preview.current;
+    return () => {
+      if (video && !video.isConnected && video.hasAttribute("src")) releasePreview(video);
+    };
+  }, []);
 
   const play = () => {
     if (!dialog.current || dialog.current.open) return;
