@@ -9,8 +9,9 @@ type PlayerProps = ProjectDemo & {
   id?: string;
   title: string;
   src: string;
+  previewSrc?: string;
   poster: string;
-  thumbnail?: { still: string; clip: string };
+  thumbnail?: string;
   priority?: boolean;
 };
 
@@ -20,7 +21,7 @@ function timeLabel(seconds: number) {
 }
 
 export function DemoPlayer({
-  id, title, src, poster, duration, caption, chapters, thumbnail, priority,
+  id, title, src, previewSrc = src, poster, duration, caption, chapters, thumbnail, priority,
 }: PlayerProps) {
   const opener = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLVideoElement>(null);
@@ -34,7 +35,6 @@ export function DemoPlayer({
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [chapter, setChapter] = useState(0);
-  const previewSrc = thumbnail?.clip ?? src;
   const compact = Boolean(thumbnail);
   const requested = !compact || hovered || focused;
   const previewAction = hold === "ended" ? "Replay" : hold ? "Resume" : "Pause";
@@ -59,7 +59,7 @@ export function DemoPlayer({
         video.pause();
         return;
       }
-      // Skip fly-by hovers and avoid fetching the full film on the project list.
+      // Skip fly-by hovers on the project list.
       timer = window.setTimeout(() => {
         video.muted = true;
         if (video.getAttribute("src") !== previewSrc) video.src = previewSrc;
@@ -137,7 +137,7 @@ export function DemoPlayer({
           <span className={styles.picture}>
             <Image
               className={styles.still}
-              src={thumbnail?.still ?? poster}
+              src={thumbnail ?? poster}
               width={thumbnail ? 768 : 1920}
               height={thumbnail ? 432 : 1080}
               alt=""
@@ -253,9 +253,10 @@ export default function ProjectVideo({
       id="demo"
       title={project.title}
       src={base + "-demo.mp4" + version}
+      previewSrc={base + "-preview.mp4" + previewVersion}
       poster={base + "-poster.webp" + version}
       priority={priority}
-      thumbnail={thumbnail ? { still: base + "-thumb.webp" + previewVersion, clip: base + "-preview.mp4" + previewVersion } : undefined}
+      thumbnail={thumbnail ? base + "-thumb.webp" + previewVersion : undefined}
     />
   );
 }
