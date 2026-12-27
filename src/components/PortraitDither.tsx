@@ -17,6 +17,8 @@ const EXIT_MS = 240;
 // Cells within this slice of the rising front are solid accent squares.
 const BAND = 0.05;
 
+type Accent = [number, number, number];
+
 type Field = {
   width: number;
   height: number;
@@ -27,11 +29,11 @@ type Field = {
   ascii: Uint8ClampedArray;
   order: Float32Array;
   live: Uint8Array;
-  out: Uint8ClampedArray;
+  image?: ImageData;
+  lastProgress?: number;
 };
 
-function parseAccent(host: HTMLElement): [number, number, number] {
-  const raw = getComputedStyle(host).getPropertyValue("--accent").trim();
+function parseAccent(raw: string): Accent {
   const hex = raw.match(/^#([0-9a-f]{6})$/i);
   if (hex) {
     const n = parseInt(hex[1], 16);
@@ -103,25 +105,39 @@ function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: 
     ascii: asciiData,
     order,
     live,
-    out: new Uint8ClampedArray(width * height * 4),
   };
 }
 
-function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, accent: [number, number, number]) {
-  const { width, height, cell, cols, rows, photo, ascii, order, live, out } = field;
-  out.fill(0);
+function cellMode(progress: number, threshold: number) {
+  return progress >= threshold ? "ascii" : progress > 0 && progress > threshold - BAND ? "accent" : "photo";
+}
+
+function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, accent: Accent) {
+  const { width, height, cell, cols, rows, photo, ascii, order, live } = field;
+  const image = (field.image ??= ctx.createImageData(width, height));
+  const out = image.data;
+  // Fractional cells can write overlapping bytes. Replay those in the original order.
+  const aligned = Number.isInteger(cell);
+  if (!aligned) out.fill(0);
+  const previous = aligned ? field.lastProgress : undefined;
+  let top = height;
+  let bottom = 0;
   const [ar, ag, ab] = accent;
   for (let cy = 0; cy < rows; cy += 1) {
     for (let cx = 0; cx < cols; cx += 1) {
       const index = cy * cols + cx;
       if (!live[index]) continue;
       const threshold = order[index];
-      const mode = progress >= threshold ? "ascii" : progress > 0 && progress > threshold - BAND ? "accent" : "photo";
+      const mode = cellMode(progress, threshold);
+      // The accent can change mid-animation, even when the cell stays in the band.
+      if (previous !== undefined && mode !== "accent" && mode === cellMode(previous, threshold)) continue;
       const src = mode === "ascii" ? ascii : photo;
       const x0 = cx * cell;
       const y0 = cy * cell;
       const x1 = Math.min(width, x0 + cell);
       const y1 = Math.min(height, y0 + cell);
+      top = Math.min(top, y0);
+      bottom = y1;
       for (let y = y0; y < y1; y += 1) {
         let p = (y * width + x0) * 4;
         for (let x = x0; x < x1; x += 1) {
@@ -131,6 +147,8 @@ function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, ac
               out[p + 1] = ag;
               out[p + 2] = ab;
               out[p + 3] = 255;
+            } else if (aligned) {
+              out.fill(0, p, p + 4);
             }
           } else {
             out[p] = src[p];
@@ -143,9 +161,9 @@ function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, ac
       }
     }
   }
-  const image = ctx.createImageData(width, height);
-  image.data.set(out);
-  ctx.putImageData(image, 0, 0);
+  field.lastProgress = progress;
+  if (previous === undefined) ctx.putImageData(image, 0, 0);
+  else if (top < bottom) ctx.putImageData(image, 0, 0, 0, top, width, bottom - top);
 }
 
 export default function PortraitDither() {
@@ -171,6 +189,13 @@ export default function PortraitDither() {
     let target = 0;
     let frame = 0;
     let alive = true;
+    let accent: { raw: string; rgb: Accent } | undefined;
+
+    const draw = (current: Field) => {
+      const raw = getComputedStyle(button).getPropertyValue("--accent").trim();
+      if (raw !== accent?.raw) accent = { raw, rgb: parseAccent(raw) };
+      paint(ctx, current, progress, accent.rgb);
+    };
 
     const settle = (value: number) => {
       progress = value;
@@ -194,7 +219,7 @@ export default function PortraitDither() {
         settle(next);
         return;
       }
-      paint(ctx, field, from, parseAccent(button));
+      draw(field);
       button.classList.add("is-running");
       button.classList.remove("is-ascii");
       const duration = Math.max(90, (next > from ? ENTER_MS : EXIT_MS) * Math.abs(next - from));
@@ -204,7 +229,7 @@ export default function PortraitDither() {
         const t = Math.min(1, (now - started) / duration);
         const eased = 1 - (1 - t) ** 3;
         progress = from + (next - from) * eased;
-        paint(ctx, field, progress, parseAccent(button));
+        draw(field);
         if (t < 1) frame = requestAnimationFrame(tick);
         else {
           frame = 0;
@@ -237,7 +262,7 @@ export default function PortraitDither() {
       } else if (!frame) {
         settle(progress > 0.5 ? 1 : 0);
       } else {
-        paint(ctx, field, progress, parseAccent(button));
+        draw(field);
       }
     };
 
@@ -252,6 +277,10 @@ export default function PortraitDither() {
     };
 
     const onLoad = () => rebuild();
+    const onRestore = () => {
+      if (field?.image) ctx.putImageData(field.image, 0, 0);
+    };
+    canvas.addEventListener("contextrestored", onRestore);
     photo.addEventListener("load", onLoad);
     ascii.addEventListener("load", onLoad);
     button.addEventListener("pointerenter", sync);
@@ -266,6 +295,7 @@ export default function PortraitDither() {
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
+      canvas.removeEventListener("contextrestored", onRestore);
       photo.removeEventListener("load", onLoad);
       ascii.removeEventListener("load", onLoad);
       button.removeEventListener("pointerenter", sync);
