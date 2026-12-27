@@ -23,8 +23,11 @@ try {
   });
 
   const gpu = page.locator("#gpu");
+  const canvas = gpu.locator("canvas");
   const status = gpu.locator("[aria-live]");
   const dispatch = gpu.getByRole("button", { name: "Dispatch work to GPU" });
+  const toggle = gpu.getByRole("button", { name: "Pause or resume" });
+  const partial = () => status.filter({ hasText: /· [1-9]\d?\/128/ }).waitFor({ timeout: 4000 });
   const draws = () => page.evaluate(() => window.gpuDraws);
   const painted = after => page.waitForFunction(n => window.gpuDraws > n, after);
   const complete = () => page.waitForFunction(() =>
@@ -36,7 +39,7 @@ try {
   };
 
   await page.goto(origin + "/systems#gpu");
-  await gpu.locator("canvas").scrollIntoViewIfNeeded();
+  await canvas.scrollIntoViewIfNeeded();
   await painted(0);
   await page.waitForTimeout(400);
   await idle(1750);
@@ -54,22 +57,67 @@ try {
   await painted(settled);
   await idle();
 
+  // The last row can be visible even when the entire canvas is above the viewport.
+  await page.setViewportSize({ width: 700, height: 300 });
+  await canvas.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await canvas.evaluate(el => window.scrollBy({ top: el.getBoundingClientRect().bottom + 4, behavior: "instant" }));
+  await page.waitForTimeout(200);
+  assert.ok(await canvas.evaluate(el => el.getBoundingClientRect().bottom < 0));
+  assert.ok(await dispatch.evaluate(el => el.getBoundingClientRect().top >= 0));
+  const controlsOnly = await draws();
+  await dispatch.press("Enter");
+  await partial();
+  await complete();
+  assert.equal(await draws(), controlsOnly, "the visible readout should advance without painting offscreen");
+  await page.setViewportSize({ width: 920, height: 820 });
+  await canvas.scrollIntoViewIfNeeded();
+
   // A partially completed CPU dispatch must stop offscreen and finish on return.
   await gpu.getByRole("button", { name: "GPU: 16 cores" }).click();
-  await status.filter({ hasText: /· [1-9]\d?\/128/ }).waitFor();
+  await partial();
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.waitForTimeout(200);
   const paused = await status.textContent();
   assert.ok(!paused.includes("128/128"));
   await idle();
   assert.equal(await status.textContent(), paused);
-  await gpu.locator("canvas").scrollIntoViewIfNeeded();
+  await canvas.scrollIntoViewIfNeeded();
   await complete();
 
+  // The SVG and controls remain usable when the heat layer loses its context.
+  await canvas.evaluate(el => {
+    const ext = el.getContext("webgl").getExtension("WEBGL_lose_context");
+    if (!ext) throw new Error("This test requires WEBGL_lose_context");
+    el.addEventListener("webglcontextlost", event => {
+      window.restoreGpu = () => ext.restoreContext();
+      window.restoreAllowed = event.defaultPrevented;
+    }, { once: true });
+    ext.loseContext();
+  });
+  await page.waitForFunction(() => window.restoreGpu);
+  assert.ok(await page.evaluate(() => window.restoreAllowed));
+  const lost = await draws();
+  await dispatch.click();
+  await partial();
+  await toggle.click();
+  const manualPause = await status.textContent();
+  await idle(200);
+  assert.equal(await status.textContent(), manualPause);
+  await toggle.click();
+  await page.waitForFunction(previous =>
+    document.querySelector("#gpu [aria-live]").textContent !== previous, manualPause);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await gpu.locator("button[aria-label='Pause or resume']:disabled").waitFor();
-  // Let the motion preference repaint before measuring the reset and dispatch separately.
-  await page.waitForTimeout(150);
+  await complete();
+  assert.equal(await draws(), lost, "lost WebGL context should not receive draws");
+  await page.evaluate(() => window.restoreGpu());
+  await painted(lost);
+  assert.ok(await canvas.evaluate(el => {
+    const gl = el.getContext("webgl");
+    return !gl.isContextLost() && gl.getParameter(gl.CURRENT_PROGRAM) !== null;
+  }));
+  await idle();
   const beforeReset = await draws();
   await gpu.locator("[role=img]").press("r");
   await status.filter({ hasText: "0/128" }).waitFor();
