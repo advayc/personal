@@ -227,6 +227,9 @@ export default function Home() {
         </div>
 
         <div className="home-more">
+          <Link href="/projects/slicer">
+            Slicer for 3D printing <FiArrowRight aria-hidden="true" />
+          </Link>
           <Link href="/systems">
             systems i find interesting <FiArrowRight aria-hidden="true" />
           </Link>

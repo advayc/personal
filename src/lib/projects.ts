@@ -34,6 +34,39 @@ export type Project = {
 
 export const projects: Project[] = [
   {
+    slug: "slicer",
+    year: "2026",
+    title: "Slicer",
+    summary: "Turn a CAD model into G-code for a 3D printer and preview each layer in your browser.",
+    description: [
+      "I built Slicer to prepare 3D prints without installing a desktop app. Open a STEP or STL file, choose a printer and filament, then set the layer height, walls and infill.",
+      "The coaster in the demo is 4 mm thick. At 0.2 mm per layer, that’s 20 layers. Rewind to the first layer and you can watch the nozzle trace the 37 hexagonal openings one by one.",
+      "The Muon3D slicing engine runs locally in a WebAssembly worker, so the model stays on your device. The preview reads the generated G-code to show the path the printer will follow.",
+    ],
+    demo: {
+      duration: 32.6,
+      caption: "Follow a honeycomb coaster from the build plate to 73,929 lines of G-code.",
+      chapters: [
+        { time: 0, label: "Choose a model" },
+        { time: 6.9, label: "Printer and filament" },
+        { time: 10.9, label: "Scale and walls" },
+        { time: 14.1, label: "Slice the plate" },
+        { time: 17.7, label: "Follow the nozzle" },
+        { time: 24.9, label: "G-code and export" },
+      ],
+    },
+    shareImage: {
+      src: "/projects/slicer/share.png",
+      alt: "Slicer. A honeycomb coaster separated into print layers.",
+      width: 1200,
+      height: 630,
+    },
+    stack: "TypeScript · React · Three.js · WebAssembly",
+    url: "https://cad.advay.ca/",
+    urlLabel: "open Slicer",
+    github: "https://github.com/advayc/slicer",
+  },
+  {
     slug: "chess-tile-cnn",
     year: "2026",
     title: "BetterTile",
@@ -90,38 +123,6 @@ export const projects: Project[] = [
     url: "/focus.html",
     urlLabel: "Focus website",
     github: "https://github.com/advayc/focus",
-  },
-  {
-    slug: "ib-psychology",
-    year: "2026",
-    title: "IB Psychology",
-    summary: "A classroom app that lets instructors pair students and swap partners in real time.",
-    description: [
-      "I built this for an IB Psychology seminar on schizophrenia. Students scan a QR code and enter their names. Once two people join the lobby, the instructor can start a round from the admin dashboard. Each phone shows a partner and a question to discuss.",
-      "The instructor can swap two students without changing the question, or reshuffle the whole class and move to the next of six prompts.",
-    ],
-    demo: {
-      duration: 40.8,
-      caption: "Watch the admin dashboard and Maya’s phone update side by side during a four-person sample session.",
-      chapters: [
-        { time: 0, label: "Join the lobby" },
-        { time: 8.4, label: "Start a round" },
-        { time: 14.4, label: "Change a pair" },
-        { time: 21.6, label: "Switch partners" },
-        { time: 27, label: "Reset session" },
-        { time: 32.4, label: "Study guide" },
-      ],
-    },
-    shareImage: {
-      src: "/projects/ib-psychology/share.png",
-      alt: "IB Psychology. The instructor’s pairings and a student’s discussion prompt.",
-      width: 1200,
-      height: 630,
-    },
-    stack: "React · Vite · Neon Postgres",
-    url: "https://psych.advay.ca/",
-    urlLabel: "open the seminar",
-    github: "https://github.com/advayc/psychproj",
   },
   {
     slug: "wrapped",
@@ -184,6 +185,38 @@ export const projects: Project[] = [
     urlLabel: "open the atlas",
     github: "https://github.com/advayc/space-apps",
     links: [{ label: "technical paper (PDF)", href: "https://space.advay.ca/assets/gq-atlas-guide.pdf" }],
+  },
+  {
+    slug: "ib-psychology",
+    year: "2026",
+    title: "IB Psychology",
+    summary: "A classroom app that lets instructors pair students and swap partners in real time.",
+    description: [
+      "I built this for an IB Psychology seminar on schizophrenia. Students scan a QR code and enter their names. Once two people join the lobby, the instructor can start a round from the admin dashboard. Each phone shows a partner and a question to discuss.",
+      "The instructor can swap two students without changing the question, or reshuffle the whole class and move to the next of six prompts.",
+    ],
+    demo: {
+      duration: 40.8,
+      caption: "Watch the admin dashboard and Maya’s phone update side by side during a four-person sample session.",
+      chapters: [
+        { time: 0, label: "Join the lobby" },
+        { time: 8.4, label: "Start a round" },
+        { time: 14.4, label: "Change a pair" },
+        { time: 21.6, label: "Switch partners" },
+        { time: 27, label: "Reset session" },
+        { time: 32.4, label: "Study guide" },
+      ],
+    },
+    shareImage: {
+      src: "/projects/ib-psychology/share.png",
+      alt: "IB Psychology. The instructor’s pairings and a student’s discussion prompt.",
+      width: 1200,
+      height: 630,
+    },
+    stack: "React · Vite · Neon Postgres",
+    url: "https://psych.advay.ca/",
+    urlLabel: "open the seminar",
+    github: "https://github.com/advayc/psychproj",
   },
   {
     slug: "gfss-calendar",
