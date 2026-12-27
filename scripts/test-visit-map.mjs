@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { cityLabels } from "../src/components/maps/atlas.ts";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { coverageSource, writeDetailTiles } from "./visit-map-tiles.mjs";
+import { atlasKey, cityLabels, loadAtlas } from "../src/components/maps/atlas.ts";
 import {
-  COUNTRY_SCALE, EXTENT, MAX_SCALE, clusterPoints, countryView, distanceKm, estimateBounds,
-  fitPoints, limitView, project, radiusPath, screenPoint, streetTiles, zoom,
+  COUNTRY_SCALE, EXTENT, GRID, MAX_SCALE, centeredView, clusterPoints, countryView, distanceKm, estimateBounds,
+  fitPoints, limitView, project, radiusPath, screenPoint, streetTiles, visibleTiles, zoom,
 } from "../src/components/maps/mapGeometry.ts";
 import { captureEstimate, locationCoordinates } from "../src/lib/visits/locationEvidence.ts";
 import { captureLocation } from "../src/lib/visits/captureLocation.ts";
@@ -11,6 +16,68 @@ import { captureLocation } from "../src/lib/visits/captureLocation.ts";
 const size = { width: 540, height: 340 };
 const point = (latitude, longitude) => project({ latitude, longitude });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} differs from ${b}`);
+
+test("a refresh preserves SVG paths and city data and removes obsolete tiles", async (t) => {
+  const output = mkdtempSync(join(tmpdir(), "visit-map-"));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const index = join(output, "tileCoverage.ts");
+  const tile = { land: "M-8 0L8192 12L10 20Z", cities: [["Montréal", 3759, 3661, 62]] };
+  await writeDetailTiles(output, { 360: { roads: "M1 2L3 4" }, 361: tile }, index);
+  await writeDetailTiles(output, { 361: tile }, index);
+  assert.deepEqual(readdirSync(join(output, "tiles")), ["361.gz"]);
+  assert.deepEqual(JSON.parse(gunzipSync(readFileSync(join(output, "tiles/361.gz")))), tile);
+  assert.equal(readFileSync(index, "utf8"), coverageSource({ 361: tile }));
+});
+
+test("the coverage index regenerates exactly from the bundled detail tiles", () => {
+  const directory = new URL("../public/visit-map/v1/tiles/", import.meta.url);
+  const tiles = {};
+  for (const file of readdirSync(directory)) {
+    const id = Number.parseInt(file, 10);
+    assert.ok(file === `${id}.gz` && id >= 0 && id < GRID * GRID);
+    const data = JSON.parse(gunzipSync(readFileSync(new URL(file, directory))));
+    assert.ok(Object.keys(data).length, file);
+    tiles[id] = true;
+  }
+  assert.equal(coverageSource(tiles), readFileSync(new URL("../src/components/maps/tileCoverage.ts", import.meta.url), "utf8"));
+});
+
+test("detail requests skip empty ocean cells and use the same keys across pans and wraps", async (t) => {
+  const viewport = { width: 1000, height: 350 };
+  const view = (lat, lon, span) => visibleTiles(centeredView(point(lat, lon), viewport, span), viewport, GRID);
+  const london = view(51.5072, -.12, 32);
+  assert.equal(atlasKey(london, false), "335,336");
+  assert.equal(atlasKey([...london, ...london].reverse(), false), "335,336");
+  // The wider viewport also includes empty tile 334.
+  assert.equal(atlasKey(view(51.5072, -.12, 540), false), "335,336");
+  const ocean = view(48, 179.99, 32);
+  assert.deepEqual(ocean.map(({ id }) => id), [383, 352]);
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ countries: [] }));
+  assert.deepEqual(await loadAtlas(atlasKey(ocean, false)), { names: "", layers: {}, failed: false });
+  assert.equal(fetch.mock.callCount(), 0);
+  const overview = await loadAtlas(atlasKey(ocean, true));
+  assert.deepEqual(overview.layers, { world: { countries: [] } });
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), ["/visit-map/v1/world.gz"]);
+});
+
+test("maps share pending tiles, retain partial detail and only retry the failed download", async (t) => {
+  const requests = [];
+  const west = { land: "M10 20L30 40Z", cities: [["London", 8100, 5248, 70]] };
+  const east = { rivers: "M0 10L20 40" };
+  let disconnected = true;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push([url, options.referrerPolicy]);
+    if (url.endsWith("/335.gz")) return new Response(gzipSync(JSON.stringify(west)));
+    if (disconnected) throw new TypeError("Connection lost");
+    return Response.json(east); // A CDN may have already decompressed the body.
+  });
+  const [first, second] = await Promise.all([loadAtlas("335,336"), loadAtlas("335,336")]);
+  assert.deepEqual(first, { names: "335,336", layers: { 335: west }, failed: true });
+  assert.deepEqual(second, first);
+  disconnected = false;
+  assert.deepEqual(await loadAtlas("335,336"), { names: "335,336", layers: { 335: west, 336: east }, failed: false });
+  assert.deepEqual(requests, [335, 336, 336].map((id) => [`/visit-map/v1/tiles/${id}.gz`, "no-referrer"]));
+});
 
 test("capture and historical estimates reject missing evidence and placeholder coordinates", () => {
   const capture = (city = "London", country = "GB", latitude = "51.5", longitude = "0") => {

@@ -4,14 +4,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import geojsonvt from "geojson-vt";
+import { EXTENT as extent, GRID as grid } from "../src/components/maps/mapGeometry.ts";
+import { writeDetailTiles } from "./visit-map-tiles.mjs";
 
 const cache = process.argv[2] ?? ".visit-data/map-sources";
 const output = "public/visit-map/v1";
 const base = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson";
-const extent = 8192;
-const zoom = 5;
-const grid = 2 ** zoom;
-const regions = Array.from({ length: 16 }, () => ({}));
+const zoom = Math.log2(grid);
+const tiles = {};
 
 await Promise.all([cache, output].map((directory) => mkdir(directory, { recursive: true })));
 
@@ -30,10 +30,8 @@ async function earth(name) {
   return JSON.parse((await source(name + ".json", `${base}/ne_${layer}.geojson`)).toString());
 }
 
-// Each regional download contains 8 × 8 tiles. The SVG only renders the visible tiles.
 function tile(x, y) {
-  const region = regions[Math.floor(y / 8) * 4 + Math.floor(x / 8)];
-  return region[y * grid + x] ??= {};
+  return tiles[y * grid + x] ??= {};
 }
 function paths(feature) {
   return feature.geometry.map((line) => "M" + line.map(([x, y]) => x + " " + y).join("L") + (feature.type === 3 ? "Z" : "")).join("");
@@ -106,8 +104,6 @@ const layers = {
 for (const [name, key] of Object.entries(layers)) await layer(name, key);
 const count = await cities();
 const overview = await world();
-for (const [name, data] of [...regions.entries(), ["world", overview]]) {
-  const bytes = gzipSync(JSON.stringify(data), { level: 9 });
-  await writeFile(join(output, name + ".gz"), bytes);
-}
-console.log(`Prepared ${count.toLocaleString()} places, ${overview.countries.length} country outlines and ${regions.length} regional maps.`);
+await writeDetailTiles(output, tiles);
+await writeFile(join(output, "world.gz"), gzipSync(JSON.stringify(overview), { level: 9 }));
+console.log(`Prepared ${count.toLocaleString()} places, ${overview.countries.length} country outlines and ${Object.keys(tiles).length} detail tiles.`);
