@@ -3,12 +3,12 @@ import { FiArrowUpRight } from "react-icons/fi";
 import styles from "./RobotShowcase.module.css";
 
 const clips = [
-  { id: "basketball", label: "Basketball", caption: "A second chance, a bank shot, a dunk and a game-winning three.", speed: "½× replays", path: "/arena" },
-  { id: "badminton", label: "Badminton", caption: "Watch the full rally, then follow the return from each side of the net.", speed: "½× replays", path: "/arena/badminton-return" },
+  { id: "basketball", label: "Basketball", caption: "Two passes set up a three. Then watch a rebound, a bank layup and a dunk.", speed: "½× replays", path: "/arena" },
+  { id: "badminton", label: "Badminton", caption: "Follow the rally, then watch the jump smash and net exchange in slow motion.", speed: "½× replays", path: "/arena/badminton-return" },
   { id: "biped", label: "Biped", caption: "“Walk forward three steps while waving with your left hand, then give me a high five.”", speed: "1×" },
-  { id: "quad", label: "Quadruped", caption: "“Walk a square with 10 cm sides, then bow.”", speed: "1.5×" },
-  { id: "spot", label: "Spot", caption: "“Inspect the nearest marker, then offer your right paw.”", speed: "1.25×" },
-  { id: "arms", label: "Twin arms", caption: "“Swap the red and blue cubes, then park both arms.”", speed: "2×" },
+  { id: "quad", label: "Quadruped", caption: "“Walk a square with 10 cm sides, then bow.”", speed: "1.25×" },
+  { id: "spot", label: "Spot", caption: "“Inspect the nearest marker, then offer your right paw.”", speed: "1×" },
+  { id: "arms", label: "Twin arms", caption: "“Swap the red and blue cubes, then park both arms.”", speed: "1.5×" },
 ];
 
 export default function RobotShowcase() {
@@ -44,8 +44,8 @@ export default function RobotShowcase() {
         preload="none"
         playsInline
         autoPlay={play}
-        width={960}
-        height={540}
+        width={1920}
+        height={1080}
       />
       <figcaption>
         <span aria-live="polite">{clip.caption} <small>{clip.speed}</small></span>
