@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { coverageSource, writeDetailTiles } from "./visit-map-tiles.mjs";
@@ -31,15 +32,23 @@ test("a refresh preserves SVG paths and city data and removes obsolete tiles", a
 
 test("the coverage index regenerates exactly from the bundled detail tiles", () => {
   const directory = new URL("../public/visit-map/v1/tiles/", import.meta.url);
+  const expected = readFileSync(new URL("../src/components/maps/tileCoverage.ts", import.meta.url), "utf8");
   const tiles = {};
-  for (const file of readdirSync(directory)) {
+  for (const file of existsSync(directory) ? readdirSync(directory) : []) {
     const id = Number.parseInt(file, 10);
     assert.ok(file === `${id}.gz` && id >= 0 && id < GRID * GRID);
     const data = JSON.parse(gunzipSync(readFileSync(new URL(file, directory))));
     assert.ok(Object.keys(data).length, file);
     tiles[id] = true;
   }
-  assert.equal(coverageSource(tiles), readFileSync(new URL("../src/components/maps/tileCoverage.ts", import.meta.url), "utf8"));
+  if (coverageSource(tiles) !== expected) {
+    // Only Git's skip-worktree entries may be absent in a sparse checkout.
+    const tracked = execFileSync("git", ["ls-files", "-t", "--", "public/visit-map/v1/tiles"], {
+      cwd: new URL("../", import.meta.url), encoding: "utf8",
+    });
+    for (const [, id] of tracked.matchAll(/^S public\/visit-map\/v1\/tiles\/(\d+)\.gz$/gm)) tiles[id] = true;
+  }
+  assert.equal(coverageSource(tiles), expected);
 });
 
 test("detail requests skip empty ocean cells and use the same keys across pans and wraps", async (t) => {
@@ -77,6 +86,48 @@ test("maps share pending tiles, retain partial detail and only retry the failed 
   disconnected = false;
   assert.deepEqual(await loadAtlas("335,336"), { names: "335,336", layers: { 335: west, 336: east }, failed: false });
   assert.deepEqual(requests, [335, 336, 336].map((id) => [`/visit-map/v1/tiles/${id}.gz`, "no-referrer"]));
+});
+
+test("a fast pan drops queued work and a stalled tile does not hide the rest of a wide view", async (t) => {
+  const viewport = { width: 1150, height: 800 };
+  const origin = point(43.6532, -79.3832);
+  const view = (dx) => atlasKey(visibleTiles({ ...origin, x: origin.x + dx / 6400, scale: 6400 }, viewport, GRID), false);
+  const ids = view(0).split(",");
+  assert.ok(ids.length > 20);
+  const stall = Promise.withResolvers();
+  const requests = [];
+  let active = 0, peak = 0;
+  t.mock.method(globalThis, "fetch", (url) => {
+    const id = basename(url, ".gz");
+    requests.push(id);
+    peak = Math.max(peak, ++active);
+    const response = requests.length === 1 ? stall.promise : Promise.resolve(Response.json({ land: id }));
+    return response.finally(() => { active--; });
+  });
+
+  const abandoned = [];
+  let staleUpdates = 0;
+  for (let dx = 0; dx <= 2400; dx += 100) {
+    const controller = new AbortController();
+    abandoned.push(loadAtlas(view(dx), controller.signal, () => staleUpdates++));
+    controller.abort();
+  }
+  let ready = [];
+  const current = loadAtlas(view(0), undefined, (layers) => { ready = Object.keys(layers); });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(peak, 2);
+  assert.deepEqual(ready, ids.slice(1));
+  assert.deepEqual(requests, ids);
+  stall.resolve(new Response(null, { status: 404 }));
+  const result = await current;
+  await Promise.all(abandoned);
+  assert.equal(staleUpdates, 0);
+  assert.equal(result.failed, true);
+  assert.deepEqual(Object.keys(result.layers), ready);
+  const retry = await loadAtlas(view(0));
+  assert.equal(retry.failed, false);
+  assert.deepEqual(Object.keys(retry.layers), ids);
+  assert.deepEqual(requests, [...ids, ids[0]]);
 });
 
 test("capture and historical estimates reject missing evidence and placeholder coordinates", () => {

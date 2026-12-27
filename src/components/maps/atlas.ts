@@ -11,9 +11,12 @@ export type TileData = {
 export type Tile = ReturnType<typeof visibleTiles>[number] & { data: TileData };
 type Atlas = { names: string; layers: Record<string, TileData>; failed: boolean };
 
-// Keep adjacent views warm and share in-flight requests across maps.
-const cache = new Map<string, Promise<TileData>>();
+// Keep in-flight tiles separate so panning can't evict a shared download.
+const cache = new Map<string, TileData>();
+const pending = new Map<string, Promise<TileData | undefined>>();
 const CACHE_LIMIT = 64;
+// Two of the largest tiles fit the 12 s timeout at 400 kbps.
+const DOWNLOAD_LIMIT = 2;
 
 async function load(name: string): Promise<TileData> {
   const path = name === "world" ? name : `tiles/${name}`;
@@ -31,13 +34,21 @@ async function load(name: string): Promise<TileData> {
 
 function requestTile(name: string) {
   const existing = cache.get(name);
-  const request = existing ?? load(name).catch((error) => {
-    if (cache.get(name) === request) cache.delete(name);
-    throw error;
-  });
-  if (existing) cache.delete(name);
-  if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-  cache.set(name, request);
+  if (existing) {
+    cache.delete(name);
+    cache.set(name, existing);
+    return Promise.resolve(existing);
+  }
+  const shared = pending.get(name);
+  if (shared) return shared;
+  // Zooming out should never wait behind a batch of detail tiles.
+  if (name !== "world" && pending.size >= DOWNLOAD_LIMIT) return;
+  const request = load(name).then((data) => {
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    cache.set(name, data);
+    return data;
+  }, () => undefined).finally(() => pending.delete(name));
+  pending.set(name, request);
   return request;
 }
 
@@ -47,14 +58,29 @@ export function atlasKey(visible: ReturnType<typeof visibleTiles>, overview: boo
   return [...new Set(ids)].sort((a, b) => a - b).join(",");
 }
 
-export async function loadAtlas(names: string): Promise<Atlas> {
-  const keys = names ? names.split(",") : [];
-  const parts = await Promise.allSettled(keys.map(requestTile));
+export async function loadAtlas(names: string, signal?: AbortSignal, onProgress?: (layers: Atlas["layers"]) => void): Promise<Atlas> {
+  const remaining = new Set(names ? names.split(",") : []);
   const layers: Atlas["layers"] = {};
-  parts.forEach((part, index) => {
-    if (part.status === "fulfilled") layers[keys[index]] = part.value;
-  });
-  return { names, layers, failed: parts.some((part) => part.status === "rejected") };
+  const parts = [];
+  let failed = false;
+  // Each view owns its queue. On pan, keep shared downloads but drop obsolete work.
+  while (remaining.size && !signal?.aborted) {
+    for (const name of remaining) {
+      const request = requestTile(name);
+      if (!request) continue;
+      remaining.delete(name);
+      parts.push(request.then((data) => {
+        if (!data) failed = true;
+        else {
+          layers[name] = data;
+          if (!signal?.aborted) onProgress?.(layers);
+        }
+      }));
+    }
+    if (remaining.size) await Promise.race(pending.values());
+  }
+  await Promise.all(parts);
+  return { names, layers, failed };
 }
 
 export function useAtlas(visible: ReturnType<typeof visibleTiles>, overview: boolean) {
@@ -62,11 +88,23 @@ export function useAtlas(visible: ReturnType<typeof visibleTiles>, overview: boo
   const [state, setState] = useState<Atlas>({ names: "", layers: {}, failed: false });
   const [attempt, retry] = useState(0);
   useEffect(() => {
-    let current = true;
-    void loadAtlas(names).then((atlas) => {
-      if (current) setState(atlas);
+    const controller = new AbortController();
+    let frame = 0;
+    void loadAtlas(names, controller.signal, (layers) => {
+      // Paint ready tiles without waiting for a slow neighbour, at most once per frame.
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        setState({ names: "", layers: { ...layers }, failed: false });
+      });
+    }).then((atlas) => {
+      if (controller.signal.aborted) return;
+      cancelAnimationFrame(frame);
+      setState(atlas);
     });
-    return () => { current = false; };
+    return () => {
+      controller.abort();
+      cancelAnimationFrame(frame);
+    };
   }, [names, attempt]);
   // World outlines use a different coordinate extent from detail tile zero.
   const tiles = visible.map((tile) => ({ ...tile, data: state.layers[overview ? "world" : tile.id] ?? {} }));
