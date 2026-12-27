@@ -1,0 +1,117 @@
+// Run against a local production build. Only synthetic PCM reaches the plot.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+function excerpt(impulse) {
+  const wav = Buffer.alloc(44 + 4410 * 2);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(44100, 24);
+  wav.writeUInt32LE(88200, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  if (impulse) wav.writeInt16LE(32767, 44);
+  return wav;
+}
+
+const { origin, hostname } = new URL(process.argv[2]);
+assert.ok(["localhost", "127.0.0.1"].includes(hostname));
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 820 }, deviceScaleFactor: 1.5,
+    extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block",
+  });
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 204 });
+    if (url.pathname.endsWith(".wav")) {
+      return route.fulfill({ contentType: "audio/wav", body: excerpt(!url.pathname.endsWith("/original.wav")) });
+    }
+    if (route.request().resourceType() === "media") return route.abort();
+    return route.continue();
+  });
+  await page.addInitScript(() => {
+    window.plotFills = 0;
+    const fill = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      if (this.canvas.matches(".audio-spectrogram-canvas")) window.plotFills++;
+      return fill.apply(this, args);
+    };
+  });
+
+  const canvas = page.locator(".audio-spectrogram canvas");
+  const readout = page.locator(".audio-spectrogram-readout");
+  const fills = () => page.evaluate(() => window.plotFills);
+  const painted = before => page.waitForFunction(n => window.plotFills > n, before);
+  const bitmap = () => canvas.evaluate(el => el.toDataURL());
+  const resize = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+
+  await page.goto(origin + "/writing/lossy-compression");
+  await page.locator(".audio-study").scrollIntoViewIfNeeded();
+  await painted(0);
+  const initial = await fills();
+  const original = await bitmap();
+  await resize(1280, 760);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await resize(1280, 820);
+  assert.equal(await fills(), initial, "height-only resizes should reuse the plot");
+  assert.ok(await bitmap() === original, "skipping a paint must preserve the bitmap");
+
+  await page.keyboard.press("l");
+  await painted(initial);
+  const themed = await bitmap();
+  assert.ok(themed !== original, "theme should update the axes");
+  await canvas.evaluate(el => {
+    el.style.setProperty("--spectrum-low", "#ff3311");
+    window.dispatchEvent(new Event("resize"));
+  });
+  const recolored = await bitmap();
+  assert.ok(recolored !== themed, "a palette change should invalidate the plot");
+  await canvas.evaluate(el => {
+    el.width = el.width;
+    el.dispatchEvent(new Event("contextrestored"));
+  });
+  assert.ok(await bitmap() === recolored, "a restored context needs a fresh bitmap");
+
+  const light = await fills();
+  await page.locator(".writing-font-picker summary").click();
+  await page.locator(".writing-font-option-mono").click();
+  await page.locator(".writing-body").evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  await painted(light);
+  const mono = await fills();
+  assert.equal(mono - light, initial, "the font transition should produce one final paint");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 819, deviceScaleFactor: 3, mobile: false });
+  await painted(mono);
+  assert.ok(await canvas.evaluate(el => el.width === el.clientWidth * 2), "DPR is capped at 2");
+
+  const wide = await fills();
+  await resize(470, 820);
+  await painted(wide);
+  const narrow = await fills();
+  await canvas.hover();
+  await readout.filter({ hasText: /-180\.0 dBFS/ }).waitFor();
+  await canvas.press("Home");
+  await readout.filter({ hasText: /^0\.000 s/ }).waitFor();
+  assert.equal(await fills(), narrow, "inspecting bins should only update the overlay");
+  await page.getByRole("button", { name: "64 kbps", exact: true }).click();
+  await painted(narrow);
+  assert.match(await canvas.getAttribute("aria-label"), /^64 kbps spectrogram/);
+  await canvas.press("Home");
+  await readout.filter({ hasText: /^0\.000 s/ }).waitFor();
+  assert.doesNotMatch(await readout.textContent(), /-180\.0 dBFS/);
+  console.log("PASS spectrogram resize, theme, font, DPR, pointer, keyboard and bitrate");
+} finally {
+  await browser.close();
+}
