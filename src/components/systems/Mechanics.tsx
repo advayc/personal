@@ -93,14 +93,36 @@ export function Chronograph() {
   const paint = (dt = 0) => {
     movement.current += dt;
     if (timing) elapsed.current += dt;
+    // Controls call paint() to refresh even a stopped stopwatch. On ticks,
+    // the hidden movement keeps time without repainting a stationary dial.
+    const updateStopwatch = timing || dt === 0;
+    if (view === "dial" && !updateStopwatch) return;
     const root = ref.current;
     if (!root) return;
     const rotate = (selector: string, angle: number) =>
       root
         .querySelector(selector)
         ?.setAttribute("transform", `rotate(${angle})`);
-    rotate("[data-watch-second]", elapsed.current * 6);
-    rotate("[data-watch-minute]", (elapsed.current / 60) * 6);
+    if (updateStopwatch) {
+      if (view === "dial") {
+        rotate("[data-watch-second]", elapsed.current * 6);
+        rotate("[data-watch-minute]", (elapsed.current / 60) * 6);
+      } else {
+        rotate("[data-watch-chrono]", elapsed.current * 6);
+      }
+      const minutes = Math.floor(elapsed.current / 60).toString().padStart(2, "0");
+      const seconds = (elapsed.current % 60).toFixed(1).padStart(4, "0");
+      const label = `${minutes}:${seconds} elapsed · ${rate}× time · clutch ${timing ? "engaged" : "disengaged"}`;
+      if (output.current && output.current.textContent !== label)
+        output.current.textContent = label;
+    }
+    if (view === "dial") return;
+    if (dt === 0) {
+      rotate("[data-watch-column]", timing ? 45 : 0);
+      root
+        .querySelector("[data-watch-clutch]")
+        ?.setAttribute("opacity", timing ? "1" : ".35");
+    }
     rotate('[data-watch-gear="barrel"]', (movement.current * 6 * 18) / 46);
     rotate(
       '[data-watch-gear="intermediate"]',
@@ -126,20 +148,10 @@ export function Chronograph() {
       ),
     );
     rotate("[data-watch-pallet]", Math.sin(movement.current * 8 * Math.PI) * 9);
-    rotate("[data-watch-chrono]", elapsed.current * 6);
-    rotate("[data-watch-column]", timing ? 45 : 0);
-    root
-      .querySelector("[data-watch-clutch]")
-      ?.setAttribute("opacity", timing ? "1" : ".35");
-    if (output.current)
-      output.current.textContent = `${Math.floor(elapsed.current / 60)
-        .toString()
-        .padStart(
-          2,
-          "0",
-        )}:${(elapsed.current % 60).toFixed(1).padStart(4, "0")} elapsed · ${rate}× time · clutch ${timing ? "engaged" : "disengaged"}`;
   };
-  const ref = useLive((_, dt) => paint(dt * rate), running);
+  const ref = useLive((_, dt) => {
+    if (dt > 0) paint(dt * rate);
+  }, running);
   const paintRef = useRef(paint);
   paintRef.current = paint;
   useEffect(() => {
