@@ -69,7 +69,7 @@ export function Planetary() {
         el.setAttribute("transform", `rotate(${a.planetRelative})`),
       );
   };
-  const ref = useLive((_, dt) => draw(dt * rpm * 6), running),
+  const ref = useLive((_, dt) => draw(dt * rpm * 6), running && rpm !== 0),
     paintRef = useRef(draw);
   paintRef.current = draw;
   useEffect(() => {
