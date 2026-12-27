@@ -34,6 +34,32 @@ export type Project = {
 
 export const projects: Project[] = [
   {
+    slug: "robot",
+    year: "2026",
+    title: "Robot",
+    summary: "Give four robots instructions in English, then watch humanoids play 3-on-3 basketball and badminton in the browser.",
+    description: [
+      "I wanted to see how much of a command could transfer between robots. A biped and a quadruped can both walk to a red marker, but each needs its own way to turn, balance and stop.",
+      "A shared model identifies the skill and target. I built a planner that combines those skills into sequences and a controller for each body. MuJoCo simulates the motion and contact forces locally in the browser.",
+      "In the sports demos, I trained smaller models for specific decisions, like how hard to push off the floor for a rebound. The browser combines their predictions with scripted movement and simulated ball and shuttle flight.",
+    ],
+    thumbnail: "/projects/robot/basketball.webp",
+    thumbnailAlt: "A G1 robot finishing a dunk over the rim",
+    thumbnailWidth: 960,
+    thumbnailHeight: 540,
+    shareImage: {
+      src: "/projects/robot/basketball.webp",
+      alt: "Robot playing 3-on-3 basketball",
+      width: 960,
+      height: 540,
+    },
+    stack: "TypeScript · Three.js · MuJoCo · ONNX Runtime · PyTorch",
+    url: "https://robots.advay.ca/",
+    urlLabel: "open simulator",
+    links: [{ label: "training notes", href: "https://robots.advay.ca/research" }],
+    github: "https://github.com/advayc/vla-sim",
+  },
+  {
     slug: "slicer",
     year: "2026",
     title: "Slicer",
