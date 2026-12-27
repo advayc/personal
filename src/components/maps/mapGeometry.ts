@@ -103,7 +103,6 @@ export function visibleTiles(view: View, size: Size, grid: number) {
       result.push({
         x: (x - left) * side, y: (y - top) * side, side,
         key: x + ":" + y, id: y * grid + column,
-        region: String(Math.floor(y / 8) * 4 + Math.floor(column / 8)),
       });
     }
   }

@@ -28,6 +28,7 @@ const nextConfig = {
   async headers() {
     return [
       ...[
+        '/visit-map/v1/:path*',
         '/experiences/fast/:path*',
         '/icons/fast/:path*',
         '/icons/:path*',

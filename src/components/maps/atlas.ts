@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EXTENT, type Point, type Size, type visibleTiles } from "./mapGeometry.ts";
+import { tileCoverage } from "./tileCoverage.ts";
 
 type City = [name: string, x: number, y: number, rank: number];
 type Country = [iso: string, outline: string, x: number, y: number];
@@ -8,58 +9,71 @@ export type TileData = {
   highways?: string; states?: string; borders?: string; cities?: City[]; countries?: Country[];
 };
 export type Tile = ReturnType<typeof visibleTiles>[number] & { data: TileData };
-type Region = Record<number, TileData>;
+type Atlas = { names: string; layers: Record<string, TileData>; failed: boolean };
 
-const cache = new Map<string, Promise<Region>>();
+// Keep adjacent views warm and share in-flight requests across maps.
+const cache = new Map<string, Promise<TileData>>();
+const CACHE_LIMIT = 64;
 
-async function load(name: string): Promise<Region> {
-  const response = await fetch(`/visit-map/v1/${name}.gz`, {
+async function load(name: string): Promise<TileData> {
+  const path = name === "world" ? name : `tiles/${name}`;
+  const response = await fetch(`/visit-map/v1/${path}.gz`, {
     referrerPolicy: "no-referrer", signal: globalThis.AbortSignal?.timeout?.(12_000),
   });
   if (!response.ok) throw new Error("Map unavailable");
   const data = await response.arrayBuffer();
   // Some CDNs send Content-Encoding, in which case fetch has already inflated the body.
   const raw = new Uint8Array(data);
-  const decoded = raw[0] === 31 && raw[1] === 139
+  return raw[0] === 31 && raw[1] === 139
     ? await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).json()
     : JSON.parse(new TextDecoder().decode(raw));
-  return name === "world" ? { 0: decoded } : decoded;
 }
 
-function region(name: string) {
+function requestTile(name: string) {
   const existing = cache.get(name);
-  if (existing) return existing;
-  if (cache.size >= 6) cache.delete(cache.keys().next().value!);
-  const request = load(name).catch((error) => {
-    cache.delete(name);
+  const request = existing ?? load(name).catch((error) => {
+    if (cache.get(name) === request) cache.delete(name);
     throw error;
   });
+  if (existing) cache.delete(name);
+  if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   cache.set(name, request);
   return request;
 }
 
+export function atlasKey(visible: ReturnType<typeof visibleTiles>, overview: boolean) {
+  if (overview) return "world";
+  const ids = visible.map(({ id }) => id).filter((id) => tileCoverage[id] === "#");
+  return [...new Set(ids)].sort((a, b) => a - b).join(",");
+}
+
+export async function loadAtlas(names: string): Promise<Atlas> {
+  const keys = names ? names.split(",") : [];
+  const parts = await Promise.allSettled(keys.map(requestTile));
+  const layers: Atlas["layers"] = {};
+  parts.forEach((part, index) => {
+    if (part.status === "fulfilled") layers[keys[index]] = part.value;
+  });
+  return { names, layers, failed: parts.some((part) => part.status === "rejected") };
+}
+
 export function useAtlas(visible: ReturnType<typeof visibleTiles>, overview: boolean) {
-  const names = overview ? "world" : [...new Set(visible.map((tile) => tile.region))].sort().join(",");
-  const [state, setState] = useState<{ names: string; layers: Region; failed: boolean }>({ names: "", layers: {}, failed: false });
+  const names = atlasKey(visible, overview);
+  const [state, setState] = useState<Atlas>({ names: "", layers: {}, failed: false });
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
-    void Promise.allSettled(names.split(",").map(region)).then((regions) => {
-      if (!current) return;
-      const layers: Region = {};
-      for (const part of regions) if (part.status === "fulfilled") Object.assign(layers, part.value);
-      setState({ names, layers, failed: regions.some((part) => part.status === "rejected") });
+    void loadAtlas(names).then((atlas) => {
+      if (current) setState(atlas);
     });
     return () => { current = false; };
   }, [names, attempt]);
-  // The world and the northwestern detail tile both have ID zero, but use
-  // different coordinate extents. Never draw one as the other during a fetch.
-  const compatible = (state.names === "world") === overview;
-  const tiles = visible.map((tile) => ({ ...tile, data: compatible ? state.layers[tile.id] ?? {} : {} }));
+  // World outlines use a different coordinate extent from detail tile zero.
+  const tiles = visible.map((tile) => ({ ...tile, data: state.layers[overview ? "world" : tile.id] ?? {} }));
   return {
     tiles, loading: names !== state.names, failed: names === state.names && state.failed,
     retry: () => {
-      setState({ ...state, names: "", layers: {} });
+      setState({ ...state, names: "", failed: false });
       retry(attempt + 1);
     },
   };
