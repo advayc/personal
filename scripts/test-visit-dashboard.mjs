@@ -232,6 +232,9 @@ test("a city without a recorded region stays separate when following a map filte
   assert.deepEqual(views(report([full], filter)).map((row) => row.id), [full.id]);
   const older = { ...partial, at: now - 86_400_001, sessionId: otherTab };
   assert.equal(report([older, full], { ...filter, period: "24h", session: tab }).total, 0);
+  const address = addressKey(full.ip, secret);
+  assert.equal(report([full], { ...filter, address }).total, 1);
+  assert.equal(report([full, { ...partial, ip: "1.1.1.1" }], { ...filter, address }).total, 0);
 });
 
 test("time and tab filters limit lookups while retaining full journeys and address counts", () => {
@@ -281,6 +284,53 @@ test("traffic filters skip unrelated lookups but keep all tab history, address v
   assert.equal(view.sourceKey, "github");
   assert.equal(view.position, 3);
   assert.deepEqual(view.journey.paths, ["/archive", "/", "/writing", "/projects"]);
+});
+
+test("the same IP filter limits lookups while preserving journeys across addresses and traffic totals", () => {
+  const networkCalls = [], cityCalls = [];
+  const networks = { lookup(ip) { networkCalls.push(ip); return { asn: 64500 }; } };
+  const cities = { lookup(ip) { cityCalls.push(ip); return { city: "Toronto", country: "CA" }; } };
+  const rows = [
+    visit(1, { at: now - 86_400_001, sessionId: otherTab }),
+    visit(2, { at: now - 86_400_000, ip: "1.1.1.1", referrer: "github.com" }),
+    visit(3, { navigation: "spa", path: "/writing", ip: "::ffff:808:808", traffic: "interaction" }),
+    visit(4, { navigation: "spa", path: "/projects", ip: "9.9.9.9" }),
+    visit(5, { navigation: "spa", path: "/systems" }),
+    visit(6, { traffic: "preview" }),
+    visit(7, { traffic: "gptbot", ip: "1.1.1.1" }),
+    visit(8, { traffic: "unconfirmed", ip: null }),
+  ].reverse();
+  const filters = { address: addressKey("8.8.8.8", secret), period: "24h", geo: "dbip" };
+  const summary = buildDashboard(rows, { ...filters, traffic: "interaction" }, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8"]);
+  assert.deepEqual(trafficCounts(summary), { browser: 2, interaction: 1, automation: 1, preview: 1, verified_ai: 0, unknown: 0, all: 3 });
+  assert.equal(summary.total, 1);
+  const [view] = views(summary);
+  assert.equal(view.address, filters.address);
+  assert.equal(view.addressViews, 4);
+  assert.equal(view.sourceKey, "github");
+  assert.equal(view.position, 2);
+  assert.deepEqual(view.journey.paths, ["/", "/writing", "/projects", "/systems"]);
+
+  const details = buildDashboard(rows, { ...filters, q: "AS64500", page: "/writing" }, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8", "8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8", "8.8.8.8"]);
+  assert.deepEqual(views(details).map((v) => v.id), [uuid(3)]);
+  assert.deepEqual(details.reports.page.map((row) => row.label), ["/systems", "/writing"]);
+  assert.equal(trafficCounts(details).all, 1);
+});
+
+test("the same IP filter skips lookups for stale keys, private IPs and matches outside the selected traffic", () => {
+  const directory = { lookup: (ip) => assert.fail(`unexpected lookup for ${ip}`) };
+  const rows = [visit(3, { ip: "invalid" }), visit(2, { traffic: "preview" }), visit(1, { ip: "10.0.0.1" })];
+  const same = (address) => buildDashboard(rows, { address, geo: "dbip" }, now, null, directory, secret, directory);
+  const stale = addressKey("8.8.8.8", "cd".repeat(32));
+  assert.equal(trafficCounts(same(stale)).all, 0);
+  const preview = same(addressKey("8.8.8.8", secret));
+  assert.equal(preview.total, 0);
+  assert.equal(trafficCounts(preview).preview, 1);
+  assert.deepEqual(views(same(addressKey("10.0.0.1", secret))).map((v) => v.ip), ["10.0.0.1"]);
 });
 
 test("address, search and breakdown filters still scope traffic counts across cohorts", () => {
