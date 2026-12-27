@@ -61,6 +61,11 @@
 .watch-study > svg,.gearbox-study > svg { overflow:hidden; }
 .mechanism-zoom { transform-origin:300px 210px; transform:scale(var(--detail-zoom,1)); transition:transform 500ms cubic-bezier(.22,.8,.25,1); }
 @media(prefers-reduced-motion:reduce){.mechanism-zoom { transition:none; }}
+/* The simulation supplies each frame's transform and hairspring path. Only ease theme colors. */
+.watch-study :is(
+  [data-watch-gear], [data-watch-pallet], [data-watch-balance], [data-watch-hairspring],
+  [data-watch-chrono], [data-watch-second], [data-watch-minute]
+) { transition-property:fill,stroke,color; }
 [data-watch-column] { transition:transform 240ms ease; }
 @media(prefers-reduced-motion:reduce){[data-watch-column] { transition:none; }}
 

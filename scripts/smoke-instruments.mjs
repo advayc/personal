@@ -35,6 +35,19 @@ export async function checkInstruments(browser, url) {
   const seconds = '[data-watch-gear="seconds"]';
   const hand = "[data-watch-second]";
 
+  const checkStopwatch = async () => {
+    await click(watch, "start stopwatch");
+    // Wait for a real tick without assuming a frame rate or a particular balance angle.
+    await watch.locator("output").filter({ hasNotText: "00:00.0" }).waitFor();
+    const delayed = await watch.locator("svg").evaluate(svg =>
+      svg.getAnimations({ subtree: true })
+        .filter(a => a.transitionProperty === "transform" || a.transitionProperty === "d")
+        .filter(a => !a.effect.target.matches("[data-watch-column], .mechanism-zoom"))
+        .map(a => a.effect.target.getAttributeNames().find(name => name.startsWith("data-watch-"))),
+    );
+    assert.deepEqual(delayed, [], "CSS should not interpolate the watch's per-frame geometry");
+  };
+
   await click(watch, "dial");
   await click(watch, "run movement");
   await stationary(watch);
@@ -46,8 +59,7 @@ export async function checkInstruments(browser, url) {
   assert.ok(Math.abs(await angle(seconds) - phase - 6) < 1e-8);
   await click(watch, "dial");
   assert.equal(await angle(hand), 0);
-  await click(watch, "start stopwatch");
-  await watch.locator("output").filter({ hasNotText: "00:00.0" }).waitFor();
+  await checkStopwatch();
   await click(watch, "pause movement");
   const elapsed = await angle(hand);
   assert.ok(elapsed > 0);
@@ -62,6 +74,9 @@ export async function checkInstruments(browser, url) {
   await stationary(watch);
   await click(watch, "reset stopwatch");
   assert.equal(await angle(hand), 0);
+  await click(watch, "pause movement");
+  await click(watch, "movement");
+  await checkStopwatch();
   await click(watch, "pause movement");
 
   await page.locator("#planetary").scrollIntoViewIfNeeded();
