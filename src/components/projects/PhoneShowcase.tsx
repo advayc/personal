@@ -1,6 +1,7 @@
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { FiArrowLeft, FiArrowRight, FiPause, FiPlay, FiWifi } from "react-icons/fi";
+import { useVisibleInstrument } from "@/components/systems/useLive";
 import styles from "./PhoneShowcase.module.css";
 
 export type PhoneScreen = {
@@ -28,6 +29,8 @@ export default function PhoneShowcase({
   const display = useId();
   const back = useRef<HTMLButtonElement>(null);
   const hotspot = useRef<HTMLButtonElement>(null);
+  // On narrow screens the step copy and controls can be visible without the phone.
+  const { ref: stageRef, visible: inView } = useVisibleInstrument();
   const [flowIndex, setFlowIndex] = useState(0);
   const [screenIndex, setScreenIndex] = useState(0);
   const [manualBrowse, setManualBrowse] = useState(false);
@@ -36,14 +39,16 @@ export default function PhoneShowcase({
   const screen = flow.screens[screenIndex];
   const next = flow.screens[screenIndex + 1];
 
-  const frames = flows.flatMap((item, group) =>
-    item.screens.map((frame, index) => ({ frame, group, index, key: `${group}-${frame.src}` })),
-  );
-  const currentFlat = frames.findIndex((item) => item.group === flowIndex && item.index === screenIndex);
-  const visible = frames.filter((_, flat) => Math.abs(flat - currentFlat) <= PRELOAD_RADIUS);
+  const visible = useMemo(() => {
+    const frames = flows.flatMap((item, group) =>
+      item.screens.map((frame, index) => ({ frame, group, index, key: `${group}-${frame.src}` })),
+    );
+    const currentFlat = frames.findIndex((item) => item.group === flowIndex && item.index === screenIndex);
+    return frames.filter((_, flat) => Math.abs(flat - currentFlat) <= PRELOAD_RADIUS);
+  }, [flows, flowIndex, screenIndex]);
 
   useEffect(() => {
-    if (!replay) return;
+    if (!replay || !inView) return;
     const timeout = window.setTimeout(() => {
       if (next) setScreenIndex(screenIndex + 1);
       else if (flowIndex < flows.length - 1) {
@@ -52,7 +57,7 @@ export default function PhoneShowcase({
       } else setReplay(null);
     }, STEP_MS);
     return () => window.clearTimeout(timeout);
-  }, [replay, flowIndex, flows.length, next, screenIndex]);
+  }, [replay, inView, flowIndex, flows.length, next, screenIndex]);
 
   useEffect(() => {
     for (const item of visible) {
@@ -78,7 +83,7 @@ export default function PhoneShowcase({
   }
 
   return (
-    <div className={styles.stage}>
+    <div ref={stageRef} className={styles.stage}>
       <div className={styles.intro}>{children}</div>
       <div className={styles.flows} role="group" aria-label="App walkthroughs">
         {flows.map((item, index) => (
