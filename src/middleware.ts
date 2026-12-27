@@ -56,5 +56,14 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   runtime: "nodejs",
-  matcher: ["/", "/projects/:path*", "/writing/:path*", "/systems", "/archive", "/versions/:path*"],
+  // Match the slug format in isPortfolioPage so media skips middleware. isPublishedPage checks the registry.
+  matcher: [
+    "/",
+    "/projects/:slug([a-z0-9-]{1,100})?",
+    "/writing/:slug([a-z0-9-]{1,100})?",
+    "/systems",
+    "/archive",
+    "/versions/1",
+    "/versions/2",
+  ],
 };
