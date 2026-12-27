@@ -8,15 +8,42 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN }
 try {
   // The narrower portrait at 1.25× has fractional (3.75 px) cell boundaries.
   for (const [width, deviceScaleFactor] of [[1440, 2], [390, 1.25]]) {
-    const page = await browser.newPage({ viewport: { width, height: 820 }, deviceScaleFactor });
+    const page = await browser.newPage({
+      viewport: { width, height: 820 }, deviceScaleFactor,
+      extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block",
+    });
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
-      if (url.origin !== origin || url.pathname.startsWith("/api/")) return route.abort();
+      if (url.origin !== origin || url.pathname.startsWith("/api/") || route.request().resourceType() === "media") return route.abort();
       return route.continue();
+    });
+    await page.addInitScript(() => {
+      window.portraitRasters = 0;
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (source.matches?.(".portrait img")) window.portraitRasters++;
+        return draw.call(this, source, ...args);
+      };
     });
     await page.goto(origin);
     const portrait = page.locator("button.portrait");
     await page.locator(".portrait.is-dither").waitFor();
+    const rasters = () => page.evaluate(() => window.portraitRasters);
+    await portrait.locator(".portrait-photo").dispatchEvent("load");
+    assert.equal(await rasters(), 2, "initial observation and duplicate loads should reuse the image pair");
+    if (deviceScaleFactor === 2) {
+      // Keep the selected sources fixed so only the breakpoint changes the raster.
+      await portrait.locator("img").evaluateAll(images => images.forEach(img => { img.sizes = "136px"; }));
+      for (const [viewport, w, h] of [[430, 176, 234], [width, 272, 362]]) {
+        const before = await rasters();
+        await page.setViewportSize({ width: viewport, height: 820 });
+        await page.waitForFunction(([w, h]) => {
+          const canvas = document.querySelector(".portrait-dither");
+          return canvas.width === w && canvas.height === h;
+        }, [w, h]);
+        assert.equal(await rasters() - before, 2, "rasterize just the final size once per image");
+      }
+    }
     await page.evaluate(() => {
       const canvas = document.querySelector(".portrait-dither");
       const ctx = canvas.getContext("2d");

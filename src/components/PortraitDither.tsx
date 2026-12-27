@@ -59,8 +59,7 @@ function raster(img: HTMLImageElement, width: number, height: number, smooth: bo
   return ctx.getImageData(0, 0, width, height).data;
 }
 
-function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: number, cssHeight: number): Field | null {
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: number, cssHeight: number, dpr: number): Field {
   const width = Math.max(1, Math.round(cssWidth * dpr));
   const height = Math.max(1, Math.round(cssHeight * dpr));
   const cell = Math.max(3, Math.round(cssWidth / 34)) * dpr;
@@ -185,6 +184,7 @@ export default function PortraitDither() {
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let field: Field | null = null;
+    let fieldKey = "";
     let progress = 0;
     let target = 0;
     let frame = 0;
@@ -246,11 +246,19 @@ export default function PortraitDither() {
     };
 
     const rebuild = () => {
-      if (!photo.naturalWidth || !ascii.naturalWidth || motion.matches) return;
+      if (motion.matches || !photo.complete || !ascii.complete || !photo.naturalWidth || !ascii.naturalWidth) return;
       const rect = wrap.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) return;
-      field = buildField(photo, ascii, rect.width, rect.height);
-      if (!field) return;
+      // Image loads and the first ResizeObserver delivery can describe the same pair.
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const key = JSON.stringify([
+        rect.width, rect.height, dpr,
+        photo.currentSrc, photo.naturalWidth, photo.naturalHeight,
+        ascii.currentSrc, ascii.naturalWidth, ascii.naturalHeight,
+      ]);
+      if (field && key === fieldKey) return;
+      field = buildField(photo, ascii, rect.width, rect.height, dpr);
+      fieldKey = key;
       canvas.width = field.width;
       canvas.height = field.height;
       button.classList.add("is-dither");
@@ -276,28 +284,27 @@ export default function PortraitDither() {
       if (!motion.matches) rebuild();
     };
 
-    const onLoad = () => rebuild();
     const onRestore = () => {
       if (field?.image) ctx.putImageData(field.image, 0, 0);
     };
     canvas.addEventListener("contextrestored", onRestore);
-    photo.addEventListener("load", onLoad);
-    ascii.addEventListener("load", onLoad);
+    photo.addEventListener("load", rebuild);
+    ascii.addEventListener("load", rebuild);
     button.addEventListener("pointerenter", sync);
     button.addEventListener("pointerleave", sync);
     button.addEventListener("focus", sync);
     button.addEventListener("blur", sync);
     motion.addEventListener("change", onMotion);
-    const observer = new ResizeObserver(() => rebuild());
+    const observer = new ResizeObserver(rebuild);
     observer.observe(wrap);
-    if (photo.complete && ascii.complete) rebuild();
+    rebuild();
 
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
       canvas.removeEventListener("contextrestored", onRestore);
-      photo.removeEventListener("load", onLoad);
-      ascii.removeEventListener("load", onLoad);
+      photo.removeEventListener("load", rebuild);
+      ascii.removeEventListener("load", rebuild);
       button.removeEventListener("pointerenter", sync);
       button.removeEventListener("pointerleave", sync);
       button.removeEventListener("focus", sync);
