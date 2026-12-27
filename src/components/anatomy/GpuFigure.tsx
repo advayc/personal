@@ -1,6 +1,6 @@
 "use client";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { useReducedMotion } from "../systems/useLive";
+import { useReducedMotion, useVisibleInstrument } from "../systems/useLive";
 
 /* Anatomy Fig 1 — GPU: a tile-painting factory.
    Object is explanation: dispatcher gantry (scheduler) feeds triangles
@@ -108,158 +108,176 @@ void main(){
 }`;
 const VERT = `attribute vec2 p; varying vec2 vUv; void main(){ vUv = vec2(p.x*0.5+0.5, p.y*0.5+0.5); gl_Position = vec4(p,0.,1.); }`;
 
-export default function GpuFigure({ theme }: { theme: "dark" | "paper" }) {
+type Theme = "dark" | "paper";
+type Phase = "ready" | "running" | "paused" | "complete";
+type HeatFrame = {
+  progress: number;
+  running: boolean;
+  cpuMode: boolean;
+  theme: Theme;
+  reduced: boolean;
+};
+
+function createHeatLayer(cv: HTMLCanvasElement) {
+  const gl = cv.getContext("webgl", { alpha: true, antialias: false });
+  if (!gl) return null;
+  const mk = (t: number, src: string) => {
+    const s = gl.createShader(t)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  };
+  const pr = gl.createProgram()!;
+  const vertex = mk(gl.VERTEX_SHADER, VERT);
+  const fragment = mk(gl.FRAGMENT_SHADER, FRAG);
+  gl.attachShader(pr, vertex);
+  gl.attachShader(pr, fragment);
+  gl.linkProgram(pr);
+  gl.useProgram(pr);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uTime = gl.getUniformLocation(pr, "uTime");
+  const uPaper = gl.getUniformLocation(pr, "uPaper");
+  const uInk = gl.getUniformLocation(pr, "uInk");
+  const uPos = gl.getUniformLocation(pr, "uPos");
+  const uGlow = gl.getUniformLocation(pr, "uGlow");
+  const positions = new Float32Array(CORES * 2);
+  for (let i = 0; i < CORES; i++) {
+    const [u, v] = coreUV(i);
+    positions[i * 2] = u;
+    positions[i * 2 + 1] = v;
+  }
+  const glow = new Float32Array(CORES).fill(0.05);
+  gl.uniform3f(uInk, 1.0, 0.45, 0.15);
+  gl.uniform2fv(uPos, positions);
+  gl.clearColor(0, 0, 0, 0);
+  const resize = () => {
+    const r = Math.min(1.5, window.devicePixelRatio || 1);
+    const w = Math.max(2, Math.floor(cv.clientWidth * r));
+    const h = Math.max(2, Math.floor(cv.clientWidth * (VH / VW) * r));
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+      gl.viewport(0, 0, w, h);
+      return true;
+    }
+    return false;
+  };
+  let time = 0;
+  const draw = (dt: number, { progress, running, cpuMode, theme, reduced }: HeatFrame) => {
+    if (running) time += dt / 1000;
+    const ease = reduced ? 1 : Math.min(1, dt / (running ? 250 : 125));
+    const activeGlow = 0.55 + 0.45 * Math.min(1, 1 - progress + 0.3);
+    let settling = false;
+    for (let i = 0; i < CORES; i++) {
+      const active = progress < 1 && (!cpuMode || i < 4);
+      const target = !running && progress === 0 ? 0.05 : active ? activeGlow : 0.06;
+      glow[i] += (target - glow[i]) * ease;
+      // Stop easing once the remaining difference is below one color step.
+      if (Math.abs(target - glow[i]) < 1 / 255) glow[i] = target;
+      else settling = true;
+    }
+    gl.uniform1f(uPaper, theme === "paper" ? 1 : 0);
+    gl.uniform1f(uTime, reduced ? 0 : time);
+    gl.uniform1fv(uGlow, glow);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return settling;
+  };
+  const dispose = () => {
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(pr);
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+  };
+  return { resize, draw, dispose };
+}
+
+export default function GpuFigure({ theme }: { theme: Theme }) {
   const [work, setWork] = useState(128);
   const [cpuMode, setCpuMode] = useState(false);
-  const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState<Phase>("ready");
   const [done, setDone] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const reduced = useReducedMotion();
+  const { ref, visible } = useVisibleInstrument();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef({ done: 0, running: false, work: 128, cpuMode: false });
-  stateRef.current = { done, running, work, cpuMode };
-  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const layer = useRef<ReturnType<typeof createHeatLayer>>();
+  const doneRef = useRef(0);
+  const running = phase === "running";
   const frameMs = cpuMode ? work * 3.2 : Math.ceil(work / CORES) * 0.9 + 1.1;
   const speedup = ((work * 3.2) / frameMs).toFixed(1);
 
-  // Scheduling ends when a dispatch finishes; an idle GPU has no simulation clock.
-  useEffect(() => {
-    if (!running || reduced) return;
-    let last = performance.now();
-    let raf = requestAnimationFrame(function advance(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const state = stateRef.current;
-      const duration = state.cpuMode ? 2.4 : 0.9;
-      const next = Math.min(state.work, state.done + state.work * dt / duration);
-      setDone(next);
-      if (next >= state.work) setRunning(false);
-      else raf = requestAnimationFrame(advance);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [running, reduced]);
-
-  // WebGL layer
-  useEffect(() => {
-    const cv = canvasRef.current;
-    if (!cv) return;
-    const gl = cv.getContext("webgl", { alpha: true, antialias: false });
-    if (!gl) return;
-    const mk = (t: number, src: string) => {
-      const s = gl.createShader(t)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const pr = gl.createProgram()!;
-    const vertex = mk(gl.VERTEX_SHADER, VERT);
-    const fragment = mk(gl.FRAGMENT_SHADER, FRAG);
-    gl.attachShader(pr, vertex);
-    gl.attachShader(pr, fragment);
-    gl.linkProgram(pr);
-    gl.useProgram(pr);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(pr, "p");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const uTime = gl.getUniformLocation(pr, "uTime");
-    const uPaper = gl.getUniformLocation(pr, "uPaper");
-    const uInk = gl.getUniformLocation(pr, "uInk");
-    const uPos = gl.getUniformLocation(pr, "uPos");
-    const uGlow = gl.getUniformLocation(pr, "uGlow");
-    const positions = new Float32Array(CORES * 2);
-    for (let i = 0; i < CORES; i++) {
-      const [u, v] = coreUV(i);
-      positions[i * 2] = u;
-      positions[i * 2 + 1] = v;
-    }
-    const glow = new Float32Array(CORES).fill(0.06);
-    gl.uniform1f(uPaper, theme === "paper" ? 1 : 0);
-    gl.uniform3f(uInk, 1.0, 0.45, 0.15);
-    gl.uniform2fv(uPos, positions);
-    gl.clearColor(0, 0, 0, 0);
-    let raf = 0;
-    let visible = false;
-    const size = () => {
-      const r = Math.min(1.5, window.devicePixelRatio || 1);
-      const w = Math.max(2, Math.floor(cv.clientWidth * r));
-      const h = Math.max(2, Math.floor(cv.clientWidth * (VH / VW) * r));
-      if (cv.width !== w || cv.height !== h) {
-        cv.width = w;
-        cv.height = h;
-        gl.viewport(0, 0, w, h);
-      }
-    };
-    const start = performance.now();
-    let last = start;
-    const draw = (now: number) => {
-      const state = stateRef.current;
-      const ease = Math.min(1, (now - last) * 0.004);
-      last = now;
-      const activeGlow = 0.55 + 0.45 * Math.min(1, (state.work - state.done) / state.work + 0.3);
-      for (let i = 0; i < CORES; i++) {
-        const active = state.done < state.work && (!state.cpuMode || i < 4);
-        const target = !state.running && state.done === 0 ? 0.05 : active ? activeGlow : 0.06;
-        glow[i] += (target - glow[i]) * ease;
-      }
-      gl.uniform1f(uTime, reduced ? 0 : (now - start) / 1000);
-      gl.uniform1fv(uGlow, glow);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!reduced) raf = requestAnimationFrame(draw);
-    };
-    const sync = () => {
-      cancelAnimationFrame(raf);
-      if (!visible || document.hidden) return;
-      size();
-      last = performance.now();
-      raf = requestAnimationFrame(draw);
-    };
-    const intersection = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      sync();
-    });
-    const resize = new ResizeObserver(sync);
-    resize.observe(cv);
-    intersection.observe(cv);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", sync);
-      resize.disconnect();
-      intersection.disconnect();
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(pr);
-      gl.deleteShader(vertex);
-      gl.deleteShader(fragment);
-    };
-  }, [theme, reduced]);
-
-  const poke = () => {
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => {
-      if (!stateRef.current.running) {
-        setDone(0);
-        setRunning(true);
-      }
-    }, 9000);
+  const updateDone = (next: number) => {
+    doneRef.current = next;
+    setDone(next);
   };
+  const reset = () => {
+    updateDone(0);
+    setPhase("ready");
+  };
+  const dispatch = () => {
+    updateDone(reduced ? work : 0);
+    setPhase(reduced ? "complete" : "running");
+  };
+  const toggleRunning = () => {
+    if (running) setPhase("paused");
+    else if (phase === "paused" && !reduced) setPhase("running");
+    else dispatch();
+  };
+
+  // Demonstrate once after nine visible seconds. Never override a manual pause.
   useEffect(() => {
-    poke();
-    return () => {
-      if (idleTimer.current) clearTimeout(idleTimer.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (phase !== "ready" || !visible || reduced) return;
+    const timer = setTimeout(() => setPhase("running"), 9000);
+    return () => clearTimeout(timer);
+  }, [phase, visible, reduced, work]);
+
+  useEffect(() => () => {
+    layer.current?.dispose();
+    layer.current = undefined;
   }, []);
 
-  const dispatch = () => {
-    setDone(0);
-    setRunning(true);
-    poke();
-  };
+  // One clock advances the SVG and paints heat, including the short fade after dispatch.
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!visible || !cv) return;
+    if (layer.current === undefined) layer.current = createHeatLayer(cv);
+    const heat = layer.current;
+    if (!heat && phase !== "running") return;
+    let last = performance.now();
+    let raf: number | null = null;
+    const tick = (now: number) => {
+      raf = null;
+      const dt = Math.max(0, Math.min(50, now - last));
+      last = now;
+      if (phase === "running") {
+        const duration = cpuMode ? 2400 : 900;
+        const next = reduced ? work : Math.min(work, doneRef.current + work * dt / duration);
+        updateDone(next);
+        if (next >= work) setPhase("complete");
+      }
+      const progress = doneRef.current / work;
+      const active = phase === "running" && progress < 1;
+      const settling = heat?.draw(dt, { progress, running: active, cpuMode, theme, reduced });
+      if (active || settling) raf = requestAnimationFrame(tick);
+    };
+    const resize = heat && new ResizeObserver(() => {
+      if (heat.resize() && raf === null) raf = requestAnimationFrame(tick);
+    });
+    heat?.resize();
+    resize?.observe(cv);
+    raf = requestAnimationFrame(tick);
+    return () => {
+      if (raf !== null) cancelAnimationFrame(raf);
+      resize?.disconnect();
+    };
+  }, [visible, phase, reduced, cpuMode, theme, work]);
+
   const progress = work === 0 ? 0 : done / work;
   const headX = -78 + progress * 150;
 
@@ -275,12 +293,12 @@ export default function GpuFigure({ theme }: { theme: "dark" | "paper" }) {
   const screws: [number, number][] = [[-150, -78], [150, -78], [150, 78], [-150, 78]];
   return (
     <div>
-      <div className="fx-stage" role="img"
+      <div className="fx-stage" role="img" ref={ref}
         aria-label="Tile-painting factory showing how a GPU shades many triangles in parallel"
         tabIndex={0}
         onKeyDown={(e) => {
-          if (e.key === " ") { e.preventDefault(); running ? setRunning(false) : dispatch(); }
-          if (e.key.toLowerCase() === "r") { setDone(0); setRunning(false); }
+          if (e.key === " ") { e.preventDefault(); toggleRunning(); }
+          if (e.key.toLowerCase() === "r") reset();
           if (e.key.toLowerCase() === "c") setCpuMode((v) => !v);
         }}>
         {/* BACK svg: what heat covers */}
@@ -359,7 +377,7 @@ export default function GpuFigure({ theme }: { theme: "dark" | "paper" }) {
             <Box x={headX - 14} y={-64} w={28} d={131} z0={24} z1={29} edge="hi" lit />
             <Cyl x={headX} y={-58} r={5} z0={29} z1={35} lit />
             <Cyl x={headX} y={61} r={5} z0={29} z1={35} lit />
-            <path className="iso-line" data-tone="lit" data-flow={running ? "" : undefined}
+            <path className="iso-line" data-tone="lit" data-flow={running && visible && !reduced ? "" : undefined}
               d={line([P(headX, 0, 30), P(headX + 30, 0, 26)])} />
           </g>
           {/* triangles in flight */}
@@ -400,18 +418,18 @@ export default function GpuFigure({ theme }: { theme: "dark" | "paper" }) {
         <label style={{ fontSize: 12, display: "flex", gap: 8, alignItems: "center" }}>
           workload
           <input type="range" min={16} max={256} step={8} value={work} aria-label="Triangle workload"
-            onChange={(e) => { setWork(Number(e.target.value)); setDone(0); setRunning(false); poke(); }} />
+            onChange={(e) => { setWork(Number(e.target.value)); reset(); }} />
           <span style={{ fontVariantNumeric: "tabular-nums" }}>{work} tris</span>
         </label>
         <button type="button" onClick={dispatch} aria-label="Dispatch work to GPU"
           style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--anatomy-mid)", background: "var(--anatomy-card)", color: "var(--anatomy-strong)", cursor: "pointer" }}>
           {running ? "re-dispatch" : done > 0 && done >= work ? "run again" : "dispatch ▸"}
         </button>
-        <button type="button" onClick={() => setRunning((v) => !v)} aria-label="Pause or resume"
+        <button type="button" onClick={toggleRunning} disabled={reduced} aria-label="Pause or resume"
           style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--anatomy-mid)", background: "transparent", color: "inherit", cursor: "pointer" }}>
-          {running ? "pause" : "resume"}
+          {reduced ? "motion reduced" : running ? "pause" : "resume"}
         </button>
-        <button type="button" onClick={() => { setCpuMode((v) => !v); setDone(0); setRunning(true); }} aria-pressed={cpuMode}
+        <button type="button" onClick={() => { setCpuMode((v) => !v); dispatch(); }} aria-pressed={cpuMode}
           style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--anatomy-mid)", background: cpuMode ? "var(--anatomy-strong)" : "transparent", color: cpuMode ? "var(--anatomy-card)" : "inherit", cursor: "pointer" }}>
           {cpuMode ? "CPU: 4 cores" : "GPU: 16 cores"}
         </button>
