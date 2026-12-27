@@ -489,21 +489,27 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !spectrum) return;
+    // A new label or spectrum starts a fresh effect. Assigning canvas.width clears the bitmap.
+    let lastPaint = "";
     const draw = () => {
       const width = 880;
       const height = 520;
       const density = Math.max(0.35, canvas.clientWidth / width);
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      const style = getComputedStyle(canvas);
+      const muted = style.getPropertyValue("--muted").trim() || "#aaa6a2";
+      const line = style.getPropertyValue("--line").trim() || "#383735";
+      const stops = spectrogramStops.map((name) => style.getPropertyValue(name));
+      const paint = JSON.stringify([density, pixelRatio, muted, line, stops]);
+      if (paint === lastPaint) return;
+
       canvas.width = Math.round(width * density * pixelRatio);
       canvas.height = Math.round(height * density * pixelRatio);
       const context = canvas.getContext("2d");
       if (!context) return;
       context.setTransform(density * pixelRatio, 0, 0, density * pixelRatio, 0, 0);
       const font = (size: number, weight = "400") => `${weight} ${size / density}px "Helvetica Neue", Helvetica, sans-serif`;
-      const style = getComputedStyle(canvas);
-      const muted = style.getPropertyValue("--muted").trim() || "#aaa6a2";
-      const line = style.getPropertyValue("--line").trim() || "#383735";
-      const colors = spectrogramStops.map((name) => parseColor(style.getPropertyValue(name)));
+      const colors = stops.map(parseColor);
       const left = 90;
       const top = 42;
       const plotWidth = 620;
@@ -570,10 +576,36 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
         context.fillText(String(db), barX + barWidth + 6, y + 3);
       }
       context.save(); context.translate(866, top + plotHeight / 2); context.rotate(-Math.PI / 2); context.font = font(17); context.textAlign = "center"; context.fillText("Level (dBFS)", 0, 0); context.restore();
+      lastPaint = paint;
     };
-    draw();
+    // Moving displays can change resolution without changing the viewport.
+    let resolution: MediaQueryList;
+    const watchResolution = () => {
+      resolution = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      resolution.addEventListener("change", watchResolution, { once: true });
+      draw();
+    };
+    watchResolution();
+    // The font picker animates the article width. Repaint once it settles.
+    let resizeTimer: number;
+    const resize = new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(draw, 100);
+    });
+    resize.observe(canvas);
+    const theme = new MutationObserver(draw);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-background"] });
+    const restore = () => { lastPaint = ""; draw(); };
+    canvas.addEventListener("contextrestored", restore);
     window.addEventListener("resize", draw);
-    return () => window.removeEventListener("resize", draw);
+    return () => {
+      resolution.removeEventListener("change", watchResolution);
+      resize.disconnect();
+      window.clearTimeout(resizeTimer);
+      theme.disconnect();
+      canvas.removeEventListener("contextrestored", restore);
+      window.removeEventListener("resize", draw);
+    };
   }, [label, spectrum]);
   if (!spectrum) return <div className="audio-spectrogram-loading" role="status">Loading source spectrogram…</div>;
   const selectAt = (event: PointerEvent<HTMLCanvasElement>) => {
