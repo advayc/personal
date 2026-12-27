@@ -125,9 +125,14 @@ type Box = { left: number; right: number; top: number; bottom: number };
 type Label = Point & { name: string; rank: number; dx: number; dy: number; anchor: "start" | "middle" | "end" };
 type Obstacle = Point & { radius: number };
 
-const intersects = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const square = ({ x, y }: Point, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
 const plain = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function firstOverlap<T extends Box>(boxes: T[], area: Box) {
+  for (const box of boxes) {
+    if (box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top) return box;
+  }
+}
 
 // Estimate label widths without reading the DOM on every pan frame.
 function labelWidth(name: string, major: boolean) {
@@ -136,46 +141,165 @@ function labelWidth(name: string, major: boolean) {
   return Math.ceil(em * (major ? 13.5 : 12)) + 6;
 }
 
-export function cityLabels(tiles: Tile[], size: Size, markers: Obstacle[], overview: boolean, preferred: string[], gutter: number) {
-  const priority = new Set(preferred.map(plain));
-  const candidates = [];
-  for (const tile of tiles) {
-    const scale = tile.side / (overview ? 16384 : EXTENT);
-    for (const [name, px, py, rank] of tile.data.cities ?? []) {
-      const x = tile.x + px * scale, y = tile.y + py * scale;
-      if (x < gutter + 4 || x > size.width - gutter - 4 || y < 6 || y > size.height - 6) continue;
-      const preferredHere = priority.has(plain(name)) && markers.some((marker) => Math.hypot(marker.x - x, marker.y - y) < 48);
-      candidates.push({ name, x, y, rank, score: rank + (preferredHere ? 100 : 0) });
+type CityInfo = { matches: (boolean | undefined)[]; widths: number[] };
+
+// Scoped to one map's current pins. The atlas replaces city arrays on reload,
+// so evicting a tile also releases its lookup tables.
+export function cityPriorities(names: string[]) {
+  return { preferred: new Set(names.map(plain)), info: new WeakMap<City[], CityInfo>() };
+}
+
+const DOT_RADIUS = 5;
+const PREFERRED_DISTANCE = 48;
+type Cell = { markers: (Box & { marker: Obstacle })[]; labels: Box[]; occupied: Box[] };
+
+// Only the broad collision search uses cells. All decisions still use the
+// original screen coordinates, strict intersections and marker order.
+function labelGrid(size: Size, markers: Obstacle[]) {
+  const side = 48;
+  const columns = Math.ceil(size.width / side), rows = Math.ceil(size.height / side);
+  const cells = new Array<Cell>(columns * rows);
+  function cell(x: number, y: number) {
+    return cells[y * columns + x] ??= { markers: [], labels: [], occupied: [] };
+  }
+  function at(x: number, y: number) {
+    return cell(Math.floor(x / side), Math.floor(y / side));
+  }
+
+  function cover(box: Box, pad: number, add: (cell: Cell) => void) {
+    const left = Math.max(0, Math.floor((box.left - pad) / side));
+    const right = Math.min(columns - 1, Math.floor((box.right + pad) / side));
+    const top = Math.max(0, Math.floor((box.top - pad) / side));
+    const bottom = Math.min(rows - 1, Math.floor((box.bottom + pad) / side));
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) add(cell(x, y));
     }
   }
-  const placed: Label[] = [];
-  const occupied: Box[] = [
-    { left: 0, top: size.height - 44, right: 112, bottom: size.height },
-    { left: size.width - 126, top: size.height - 52, right: size.width, bottom: size.height },
-    ...markers.map((marker) => square(marker, marker.radius)),
-  ];
-  const limit = Math.ceil((size.width - 2 * gutter) * size.height / 5700);
-  for (const point of candidates.sort((a, b) => b.score - a.score)) {
-    const { x, y, name, rank } = point;
-    const width = labelWidth(name, rank >= 55);
-    const dot = square(point, 5);
-    if (occupied.some((box, index) => index >= markers.length + 2 && intersects(box, dot))) continue;
-    const near = markers.find((marker) => intersects(dot, square(marker, marker.radius)));
-    const gap = near ? near.radius + 6 : 7;
-    const cx = near ? near.x - x : 0, cy = near ? near.y - y : 0;
-    const choices: [number, number, Label["anchor"]][] = [
-      [cx + gap, 0, "start"], [cx - gap, 0, "end"], [0, cy - gap - 6, "middle"], [0, cy + gap + 6, "middle"],
-    ];
-    for (const [dx, dy, anchor] of choices) {
-      const left = x + dx - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0);
-      const area = { left: left - 2, right: left + width + 2, top: y + dy - 10, bottom: y + dy + 10 };
-      if (area.left < 3 || area.right > size.width - 3 || area.top < 2 || area.bottom > size.height - 2) continue;
-      if (occupied.some((box) => intersects(box, area))) continue;
-      placed.push({ name, rank, x, y, dx, dy, anchor });
-      occupied.push(area, dot);
-      break;
+
+  function reserve(box: Box) {
+    cover(box, 0, (cell) => cell.occupied.push(box));
+  }
+  reserve({ left: 0, top: size.height - 44, right: 112, bottom: size.height });
+  reserve({ left: size.width - 126, top: size.height - 52, right: size.width, bottom: size.height });
+  for (const marker of markers) {
+    const box = { ...square(marker, marker.radius), marker };
+    reserve(box);
+    const reach = Math.max(PREFERRED_DISTANCE, marker.radius + DOT_RADIUS);
+    cover(square(marker, reach), 0, (cell) => cell.markers.push(box));
+  }
+
+  // Dots only collide with previously placed labels and dots. Include their
+  // radius so testing the cell at the new dot's center is sufficient.
+  function place(box: Box) {
+    cover(box, DOT_RADIUS, (cell) => {
+      cell.labels.push(box);
+      cell.occupied.push(box);
+    });
+  }
+  function blocked(area: Box) {
+    const left = Math.floor(area.left / side), right = Math.floor(area.right / side);
+    const bottom = Math.floor(area.bottom / side);
+    for (let y = Math.floor(area.top / side); y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        if (firstOverlap(cell(x, y).occupied, area)) return true;
+      }
     }
-    if (placed.length >= limit) break;
+    return false;
+  }
+  return { at, place, blocked };
+}
+
+type CityRun = {
+  tile: Tile; scale: number; cities: City[]; widths: number[];
+  score: number; start: number; end: number;
+};
+
+function visibleCity(x: number, y: number, size: Size, gutter: number) {
+  return x >= gutter + 4 && x <= size.width - gutter - 4 && y >= 6 && y <= size.height - 6;
+}
+
+function nearMarker(markers: Cell["markers"], x: number, y: number) {
+  for (const { marker } of markers) {
+    if (Math.hypot(marker.x - x, marker.y - y) < PREFERRED_DISTANCE) return true;
+  }
+  return false;
+}
+
+// Bundled cities are grouped by population, so a single sort entry can cover
+// many consecutive cities. Split runs at score changes and keep the sort stable
+// to preserve ties across tiles, wraps and duplicate names.
+function rankedCities(tiles: Tile[], size: Size, overview: boolean, gutter: number,
+  grid: ReturnType<typeof labelGrid>, { preferred, info }: ReturnType<typeof cityPriorities>) {
+  const runs: CityRun[] = [];
+  for (const tile of tiles) {
+    const cities = tile.data.cities;
+    if (!cities?.length) continue;
+    const scale = tile.side / (overview ? 16384 : EXTENT);
+    let entry = info.get(cities);
+    if (!entry) {
+      entry = { matches: new Array(cities.length), widths: new Array(cities.length) };
+      info.set(cities, entry);
+    }
+    const { matches, widths } = entry;
+    let run: CityRun | undefined;
+    for (let i = 0; i < cities.length; i++) {
+      const city = cities[i];
+      let score = city[3];
+      // Reuse name matches and check marker proximity in the current view.
+      if (preferred.size && matches[i] !== false) {
+        const x = tile.x + city[1] * scale, y = tile.y + city[2] * scale;
+        if (visibleCity(x, y, size, gutter)) {
+          const nearby = grid.at(x, y).markers;
+          if (nearby.length) {
+            matches[i] ??= preferred.has(plain(city[0]));
+            if (matches[i] && nearMarker(nearby, x, y)) score += 100;
+          }
+        }
+      }
+      if (run?.score === score) continue;
+      if (run) run.end = i;
+      run = { tile, scale, cities, widths, score, start: i, end: cities.length };
+      runs.push(run);
+    }
+  }
+  return runs.sort((a, b) => b.score - a.score);
+}
+
+export function cityLabels(tiles: Tile[], size: Size, markers: Obstacle[], overview: boolean,
+  preferred: string[] | ReturnType<typeof cityPriorities>, gutter: number) {
+  const placed: Label[] = [];
+  if (!tiles.some((tile) => tile.data.cities?.length)) return placed;
+  const priorities = Array.isArray(preferred) ? cityPriorities(preferred) : preferred;
+  const grid = labelGrid(size, markers);
+  const limit = Math.ceil((size.width - 2 * gutter) * size.height / 5700);
+  for (const { tile, scale, cities, widths, start, end } of rankedCities(tiles, size, overview, gutter, grid, priorities)) {
+    for (let i = start; i < end; i++) {
+      const [name, px, py, rank] = cities[i];
+      const x = tile.x + px * scale, y = tile.y + py * scale;
+      if (!visibleCity(x, y, size, gutter)) continue;
+      const dot = square({ x, y }, DOT_RADIUS);
+      const cell = grid.at(x, y);
+      if (firstOverlap(cell.labels, dot)) continue;
+      const width = widths[i] ??= labelWidth(name, rank >= 55);
+      const near = firstOverlap(cell.markers, dot)?.marker;
+      const gap = near ? near.radius + 6 : 7;
+      const cx = near ? near.x - x : 0, cy = near ? near.y - y : 0;
+      // Try right, left, above and below in order, stopping at the first fit.
+      for (let side = 0; side < 4; side++) {
+        const dx = side === 0 ? cx + gap : side === 1 ? cx - gap : 0;
+        const dy = side === 2 ? cy - gap - 6 : side === 3 ? cy + gap + 6 : 0;
+        const anchor = side === 0 ? "start" : side === 1 ? "end" : "middle";
+        const left = x + dx - (anchor === "middle" ? width / 2 : anchor === "end" ? width : 0);
+        const area = { left: left - 2, right: left + width + 2, top: y + dy - 10, bottom: y + dy + 10 };
+        if (area.left < 3 || area.right > size.width - 3 || area.top < 2 || area.bottom > size.height - 2) continue;
+        if (grid.blocked(area)) continue;
+        placed.push({ name, rank, x, y, dx, dy, anchor });
+        grid.place(area);
+        grid.place(dot);
+        break;
+      }
+      if (placed.length >= limit) return placed;
+    }
   }
   return placed;
 }
