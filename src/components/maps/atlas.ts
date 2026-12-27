@@ -17,12 +17,11 @@ const pending = new Map<string, Promise<TileData | undefined>>();
 const CACHE_LIMIT = 64;
 // Two of the largest tiles fit the 12 s timeout at 400 kbps.
 const DOWNLOAD_LIMIT = 2;
+const downloadDeadline = () => globalThis.AbortSignal?.timeout?.(12_000);
 
-async function load(name: string): Promise<TileData> {
+async function load(name: string, signal?: AbortSignal): Promise<TileData> {
   const path = name === "world" ? name : `tiles/${name}`;
-  const response = await fetch(`/visit-map/v1/${path}.gz`, {
-    referrerPolicy: "no-referrer", signal: globalThis.AbortSignal?.timeout?.(12_000),
-  });
+  const response = await fetch(`/visit-map/v1/${path}.gz`, { referrerPolicy: "no-referrer", signal });
   if (!response.ok) throw new Error("Map unavailable");
   const data = await response.arrayBuffer();
   // Some CDNs send Content-Encoding, in which case fetch has already inflated the body.
@@ -32,7 +31,7 @@ async function load(name: string): Promise<TileData> {
     : JSON.parse(new TextDecoder().decode(raw));
 }
 
-function requestTile(name: string) {
+function requestTile(name: string, deadline?: AbortSignal) {
   const existing = cache.get(name);
   if (existing) {
     cache.delete(name);
@@ -43,7 +42,7 @@ function requestTile(name: string) {
   if (shared) return shared;
   // Zooming out should never wait behind a batch of detail tiles.
   if (name !== "world" && pending.size >= DOWNLOAD_LIMIT) return;
-  const request = load(name).then((data) => {
+  const request = load(name, deadline).then((data) => {
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
     cache.set(name, data);
     return data;
@@ -63,16 +62,21 @@ export async function loadAtlas(names: string, signal?: AbortSignal, onProgress?
   const layers: Atlas["layers"] = {};
   const parts = [];
   let failed = false;
+  // Waiting for a slot counts toward the same timeout as downloading. Only a
+  // successful download gives queued tiles another window to make progress.
+  let deadline = downloadDeadline();
   // Each view owns its queue. On pan, keep shared downloads but drop obsolete work.
-  while (remaining.size && !signal?.aborted) {
+  while (remaining.size && !signal?.aborted && !deadline?.aborted) {
     for (const name of remaining) {
-      const request = requestTile(name);
+      const request = requestTile(name, deadline);
       if (!request) continue;
       remaining.delete(name);
+      const downloading = pending.has(name);
       parts.push(request.then((data) => {
         if (!data) failed = true;
         else {
           layers[name] = data;
+          if (downloading && remaining.size && !signal?.aborted) deadline = downloadDeadline();
           if (!signal?.aborted) onProgress?.(layers);
         }
       }));
@@ -80,7 +84,7 @@ export async function loadAtlas(names: string, signal?: AbortSignal, onProgress?
     if (remaining.size) await Promise.race(pending.values());
   }
   await Promise.all(parts);
-  return { names, layers, failed };
+  return { names, layers, failed: failed || remaining.size > 0 };
 }
 
 export function useAtlas(visible: ReturnType<typeof visibleTiles>, overview: boolean) {

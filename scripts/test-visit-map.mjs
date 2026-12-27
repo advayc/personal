@@ -130,6 +130,47 @@ test("a fast pan drops queued work and a stalled tile does not hide the rest of 
   assert.deepEqual(requests, [...ids, ids[0]]);
 });
 
+test("an outage costs one timeout including a wait for old downloads, then a slow retry can finish", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const advance = (ms) => {
+    t.mock.timers.tick(ms);
+    return new Promise((resolve) => setImmediate(resolve));
+  };
+  t.mock.method(AbortSignal, "timeout", (ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  let offline = true;
+  const fetch = t.mock.method(globalThis, "fetch", (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    if (!offline) setTimeout(() => resolve(Response.json({ land: url })), 8000);
+  }));
+
+  const names = Array.from({ length: 29 }, (_, i) => 960 + i).join(",");
+  const stalled = loadAtlas(names);
+  await advance(12_000);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.deepEqual(await stalled, { names, layers: {}, failed: true });
+
+  const pan = new AbortController();
+  const previous = loadAtlas("990,991,992", pan.signal);
+  await advance(4000);
+  pan.abort();
+  const current = loadAtlas(names);
+  await advance(8000); // Old requests expire. Only four seconds remain for this view.
+  await previous;
+  await advance(4000);
+  assert.deepEqual(await current, { names, layers: {}, failed: true });
+
+  offline = false;
+  const retry = loadAtlas(names);
+  for (let batch = 0; batch < 15; batch++) await advance(8000);
+  const result = await retry;
+  assert.equal(result.failed, false);
+  assert.equal(Object.keys(result.layers).join(","), names);
+});
+
 test("capture and historical estimates reject missing evidence and placeholder coordinates", () => {
   const capture = (city = "London", country = "GB", latitude = "51.5", longitude = "0") => {
     const fields = { city, country, latitude, longitude };
