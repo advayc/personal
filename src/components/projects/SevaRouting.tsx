@@ -148,11 +148,24 @@ export default function SevaRouting() {
   useEffect(() => {
     if (driveStart === null || !driving) return;
     let frame = 0;
+    let timeout = 0;
+    let offscreen = false;
+    let stopped = false;
     let start: number | undefined;
     const routes = step.plan.routes;
     const longest = step.plan.longest;
+    const progressAt = (now: number) => Math.min(1, driveStart + (now - (start ?? now)) / driveDuration);
 
-    const paint = (fraction: number) => {
+    const finishTransitions = () => {
+      // Don't let the site's 360ms transition interpolate across missed frames.
+      for (const car of carsRef.current) {
+        for (const animation of car?.getAnimations() ?? []) {
+          if ("transitionProperty" in animation && animation.transitionProperty === "transform") animation.finish();
+        }
+      }
+    };
+
+    const paint = (fraction: number, snap = false) => {
       progressRef.current = fraction;
       routes.forEach((route, routeIndex) => {
         const node = carsRef.current[routeIndex];
@@ -161,21 +174,48 @@ export default function SevaRouting() {
         node.style.display = "";
         node.setAttribute("transform", `translate(${car.x} ${car.y}) rotate(${car.angle})`);
       });
+      if (snap) finishTransitions();
     };
 
     paint(driveStart);
-    const animate = (now: number) => {
+    const animate = (now: number, snap = false) => {
       start ??= now;
-      const fraction = Math.min(1, driveStart + (now - start) / driveDuration);
-      paint(fraction);
+      const fraction = progressAt(now);
+      if (offscreen && fraction < 1) {
+        // The controls can still be visible. Wake once to finish on schedule.
+        timeout = window.setTimeout(() => animate(performance.now(), true), Math.ceil((1 - fraction) * driveDuration));
+        return;
+      }
+      paint(fraction, snap);
       if (fraction < 1) frame = requestAnimationFrame(animate);
       else {
+        stopped = true;
         setDriveStart(null);
         setDriveDone(true);
       }
     };
+    const map = carsRef.current[0]?.ownerSVGElement;
+    const observer = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((entries) => {
+      if (stopped) return;
+      offscreen = !entries[entries.length - 1].isIntersecting;
+      if (offscreen) {
+        finishTransitions();
+      } else if (timeout) {
+        window.clearTimeout(timeout);
+        timeout = 0;
+        animate(performance.now(), true);
+      }
+    }, { rootMargin: "16px" }) : null;
+    if (map) observer?.observe(map);
     frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+      observer?.disconnect();
+      // Pause preserves the cars, while seeking removes them and clears progress.
+      if (offscreen && !stopped && carsRef.current[0]) paint(progressAt(performance.now()), true);
+      stopped = true;
+    };
   }, [driveStart, driving, step]);
 
   function seek(next: number) {
