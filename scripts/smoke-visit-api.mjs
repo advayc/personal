@@ -1,4 +1,4 @@
-// Opt in with: node scripts/smoke-visit-api.mjs /path/to/qa.env
+// Opt in with: node scripts/smoke-visit-api.mjs /path/to/qa.env [--reports]
 // Run a local Next instance with a disposable Redis database and the same synthetic
 // VISITS_ADMIN_PASSWORD, VISITS_REDIS_URL, SITE_PORT and REDIS_PORT as this fixture.
 import assert from "node:assert/strict";
@@ -192,6 +192,7 @@ try {
   const ordered = dashboard.days.flatMap((day) => day.visits).sort((a, b) => a.position - b.position);
   assert.deepEqual(ordered.map((row) => row.id), [entry.eventId, reload.eventId, next.eventId]);
   assert.ok(ordered.every((row) => row.organization === "example" && row.sourceKey === "lever"));
+  if (process.argv.includes("--reports")) await checkReportNavigation(auth.cookie, delayed);
   const logout = await post("admin", { action: "logout" }, 303, auth);
   assert.ok(logout.headers.get("set-cookie")?.includes("Max-Age=0"));
   console.log("PASS: local capture, privacy exclusions, out-of-order sessions, signed upgrades, authentication and retained-IP lookup.");
@@ -202,5 +203,65 @@ try {
     assert.equal((await rows()).length, 0, "Synthetic rows left behind");
   } finally {
     await db.close();
+  }
+}
+
+async function checkReportNavigation(cookie, session) {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+  try {
+    const page = await browser.newPage({ serviceWorkers: "block", extraHTTPHeaders: { DNT: "1" } });
+    page.setDefaultTimeout(8_000);
+    const [name, value] = cookie.split("=");
+    await page.context().addCookies([{ name, value, url: origin, httpOnly: true }]);
+    await page.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const requests = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/admin.json")) requests.push(url.searchParams.get("section"));
+    });
+    await page.clock.install();
+    await page.goto(`${origin}/admin?session=${session}`);
+    const select = async (section, label) => {
+      await page.getByRole("button", { name: label }).click();
+      await page.waitForURL((url) => url.searchParams.get("section") === section);
+      assert.equal(await page.locator("form[role=search] input[name=section]").inputValue(), section);
+      const sections = await page.locator('main a[href^="/admin"]').evaluateAll((links) =>
+        links.map((link) => new URL(link.href).searchParams.get("section")));
+      assert.ok(sections.length && sections.every((value) => value === section));
+    };
+    await select("companies", "companies & links");
+    await select("origins", "origins");
+    await page.clock.fastForward(20_000);
+    await select("companies", "companies & links");
+    assert.deepEqual(requests, []);
+    // A panel switch must neither move the deadline nor refresh the original URL.
+    const refresh = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/admin.json"));
+    await page.clock.fastForward(11_000);
+    await refresh;
+    assert.deepEqual(requests, ["companies"]);
+
+    await select("origins", "origins");
+    await page.locator('[aria-label="Traffic type"] a[href*="traffic=interaction"]').click();
+    const showing = (count) => page.waitForFunction((expected) =>
+      Number(document.querySelector("main dl dd")?.textContent) === expected, count);
+    await showing(0);
+    await select("companies", "companies & links");
+    await page.goBack();
+    await showing(3);
+    await page.goForward();
+    await showing(0);
+    assert.deepEqual(requests, ["companies", "origins", "origins", "companies"]);
+    await select("places", "pages & places");
+    await select("origins", "origins");
+    await select("places", "pages & places");
+    assert.deepEqual(requests.slice(4), ["places"], "even an empty set of loaded points can be reused");
+    await page.getByRole("button", { name: "sign out" }).click();
+    await page.locator("input[name=password]").waitFor();
+    await page.goBack();
+    await page.locator("input[name=password]").waitFor();
+    console.log("PASS: report reuse, deadline, filter history, map data and logout.");
+  } finally {
+    await browser.close();
   }
 }
