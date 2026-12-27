@@ -1,12 +1,13 @@
 .showcase {
   margin: 2rem 0;
+  scroll-margin-top: 1.5rem;
 }
 
 .picker {
   display: flex;
   flex-wrap: wrap;
   gap: .25rem;
-  margin-bottom: .85rem;
+  margin-top: .85rem;
 }
 
 .picker button {
@@ -73,6 +74,10 @@
     padding-inline: .2rem;
     min-height: 44px;
     font-size: .85rem;
+  }
+
+  .picker button:first-child {
+    grid-column: 1 / -1;
   }
 
   .showcase figcaption {
