@@ -27,6 +27,12 @@ try {
   const windows = page.locator(".terminal-container");
   const overlay = page.locator(".selection-box");
 
+  async function assertWindowTransitions() {
+    const properties = await windows.evaluate(el => getComputedStyle(el).transitionProperty);
+    assert.doesNotMatch(properties, /\b(all|transform|opacity)\b/, "Framer Motion controls opening and dragging");
+    assert.match(properties, /\bwidth\b/, "Maximize and restore should still transition width");
+  }
+
   await page.goto(origin + "/archive?tx=22&ty=24");
   await button("Close site versions").click();
   await page.mouse.move(80, 120);
@@ -39,6 +45,7 @@ try {
   await file("experience").dblclick();
   await windows.first().waitFor();
   assert.equal(await windows.count(), 1);
+  await assertWindowTransitions();
   await file("experience").click();
   await windows.nth(1).waitFor();
   await page.keyboard.press("j");
@@ -58,6 +65,7 @@ try {
   await button("Close").click();
 
   await file("draw").click();
+  await assertWindowTransitions();
   const canvas = page.locator("[data-draw-instance] canvas");
   const bitmap = () => canvas.evaluate(el => el.toDataURL());
   const blank = await bitmap();

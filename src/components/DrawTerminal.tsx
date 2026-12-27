@@ -98,7 +98,7 @@ export default function DrawTerminal({ active, onClose, onActivate }: ArchiveWin
 
   return (
     <motion.div
-      className="terminal-container transition-all duration-300 ease-out fixed z-50 font-mono text-sm border border-gray-800/50 bg-[#151515]/95 rounded-lg shadow-lg shadow-black/40"
+      className="terminal-container transition-[width,height,left,top] duration-300 ease-out fixed z-50 font-mono text-sm border border-gray-800/50 bg-[#151515]/95 rounded-lg shadow-lg shadow-black/40"
       onPointerDownCapture={onActivate}
       onFocusCapture={onActivate}
       style={{ zIndex: active ? 51 : 50, width: width + 40, maxWidth: '100vw', top, left, touchAction: 'none' }}

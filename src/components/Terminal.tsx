@@ -184,7 +184,7 @@ const Terminal: React.FC<TerminalProps> = ({ active, onActivate, onClose, config
 
   return (
     <motion.div
-      className={`terminal-container transition-all duration-300 ease-out ${
+      className={`terminal-container transition-[width,height,left,top] duration-300 ease-out ${
         isMobile ? 'w-[75vw] h-[40dvh]' : (isMaximized ? 'w-[862px] h-[700px]' : 'w-[600px] h-[400px]')
       } rounded-lg fixed z-50 text-sm border border-gray-800/50 bg-[#151515]/90 overflow-hidden`}
       onPointerDownCapture={onActivate}
