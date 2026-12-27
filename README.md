@@ -11,6 +11,8 @@ yarn dev
 
 `/projects` `/writing` `/systems` `/archive`
 
+[Robot](https://www.advay.ca/projects/robot#demo) opens with a 40-second film comparing badminton swings and basketball shots across training. Select **Badminton** to watch a ten-shot singles point at match speed, then replay the low serve and jump smashes in slow motion. The other clips cover basketball and four command-driven robots. The player loads the selected recording on demand from `public/projects/robot/`.
+
 `/admin` is the private visit log. Set `VISITS_ADMIN_PASSWORD` and `VISITS_REDIS_URL`. Production can use `REDIS_URL`.
 
 The log opens on **browser views**. Choose **reported input** for views that registered a pointer, wheel or keyboard event. A quiet reader can appear under browser views alone. **Automated** includes reported WebDriver, known bot agents and link previews. The server checks supported Google, Bing, OpenAI and Perplexity agents against their published network ranges. **Unknown** includes incomplete signals and earlier records with only a browser-like user agent. The counts cover retained, rate-limited activity over 30 days.
