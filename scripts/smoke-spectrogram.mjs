@@ -68,8 +68,49 @@ try {
   assert.equal(await fills(), initial, "height-only resizes should reuse the plot");
   assert.ok(await bitmap() === original, "skipping a paint must preserve the bitmap");
 
-  await page.keyboard.press("l");
+  // Dispatch the burst in one turn so the test doesn't race the resize timer.
+  const duringResize = await canvas.evaluate(el => {
+    el.style.transition = "none";
+    for (const width of [540, 520, 500]) {
+      el.style.width = width + "px";
+      window.dispatchEvent(new Event("resize"));
+    }
+    return window.plotFills;
+  });
+  assert.equal(duringResize, initial, "distant width changes should wait for the final size");
   await painted(initial);
+  assert.equal(await fills(), 2 * initial, "one paint should cover the burst");
+  assert.equal(await canvas.evaluate(el => el.width), 750, "the settled bitmap should use the last width at 1.5x");
+
+  const onReveal = await canvas.evaluate(async el => {
+    el.style.removeProperty("width");
+    window.dispatchEvent(new Event("resize"));
+    const before = window.plotFills;
+    el.scrollIntoView({ behavior: "instant", block: "center" });
+    await new Promise(requestAnimationFrame);
+    return window.plotFills - before;
+  });
+  assert.equal(onReveal, initial, "scrolling back should refresh the plot by the next frame");
+  assert.ok(await bitmap() === original, "returning to the original size should restore the exact bitmap");
+  const nearby = await canvas.evaluate(el => {
+    el.style.width = "520px";
+    window.dispatchEvent(new Event("resize"));
+    const visible = el.width;
+    window.scrollBy({ top: el.getBoundingClientRect().top - innerHeight - 100, behavior: "instant" });
+    el.style.width = "500px";
+    window.dispatchEvent(new Event("resize"));
+    const near = el.width;
+    el.style.removeProperty("width");
+    window.dispatchEvent(new Event("resize"));
+    el.style.removeProperty("transition");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return [visible, near];
+  });
+  assert.deepEqual(nearby, [780, 750], "visible and nearby widths should paint synchronously");
+
+  const beforeTheme = await fills();
+  await page.keyboard.press("l");
+  await painted(beforeTheme);
   const themed = await bitmap();
   assert.ok(themed !== original, "theme should update the axes");
   await canvas.evaluate(el => {
