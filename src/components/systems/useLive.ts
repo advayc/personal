@@ -65,8 +65,8 @@ export function useVisibleInstrument() {
     if (!ref.current) return;
     let inView = false;
     const sync = () => setVisible(inView && !document.hidden);
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].isIntersecting;
       sync();
     });
     observer.observe(ref.current);

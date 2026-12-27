@@ -120,7 +120,7 @@ type HeatFrame = {
 
 function createHeatLayer(cv: HTMLCanvasElement) {
   const gl = cv.getContext("webgl", { alpha: true, antialias: false });
-  if (!gl) return null;
+  if (!gl || gl.isContextLost()) return null;
   const mk = (t: number, src: string) => {
     const s = gl.createShader(t)!;
     gl.shaderSource(s, src);
@@ -169,6 +169,7 @@ function createHeatLayer(cv: HTMLCanvasElement) {
   };
   let time = 0;
   const draw = (dt: number, { progress, running, cpuMode, theme, reduced }: HeatFrame) => {
+    if (gl.isContextLost()) return false;
     if (running) time += dt / 1000;
     const ease = reduced ? 1 : Math.min(1, dt / (running ? 250 : 125));
     const activeGlow = 0.55 + 0.45 * Math.min(1, 1 - progress + 0.3);
@@ -205,6 +206,8 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
   const [hover, setHover] = useState<number | null>(null);
   const reduced = useReducedMotion();
   const { ref, visible } = useVisibleInstrument();
+  const { ref: controlsRef, visible: controlsVisible } = useVisibleInstrument();
+  const [contextLost, setContextLost] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const layer = useRef<ReturnType<typeof createHeatLayer>>();
   const doneRef = useRef(0);
@@ -237,17 +240,39 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
     return () => clearTimeout(timer);
   }, [phase, visible, reduced, work]);
 
-  useEffect(() => () => {
-    layer.current?.dispose();
-    layer.current = undefined;
-  }, []);
-
-  // One clock advances the SVG and paints heat, including the short fade after dispatch.
   useEffect(() => {
     const cv = canvasRef.current;
-    if (!visible || !cv) return;
-    if (layer.current === undefined) layer.current = createHeatLayer(cv);
-    const heat = layer.current;
+    if (!cv) return;
+    const lost = (event: Event) => {
+      // Allow restoration. All buffers and programs from the lost context are invalid.
+      event.preventDefault();
+      layer.current = undefined;
+      setContextLost(true);
+    };
+    const restored = () => setContextLost(false);
+    cv.addEventListener("webglcontextlost", lost);
+    cv.addEventListener("webglcontextrestored", restored);
+    return () => {
+      cv.removeEventListener("webglcontextlost", lost);
+      cv.removeEventListener("webglcontextrestored", restored);
+      layer.current?.dispose();
+      layer.current = undefined;
+    };
+  }, []);
+
+  // On short screens the controls and progress readout can be visible alone.
+  const inView = visible || controlsVisible;
+  const paintHeat = visible && !contextLost;
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!inView || !cv) return;
+    if (phase === "running" && reduced) {
+      updateDone(work);
+      setPhase("complete");
+      return;
+    }
+    if (paintHeat && layer.current === undefined) layer.current = createHeatLayer(cv);
+    const heat = paintHeat ? layer.current : null;
     if (!heat && phase !== "running") return;
     let last = performance.now();
     let raf: number | null = null;
@@ -257,7 +282,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
       last = now;
       if (phase === "running") {
         const duration = cpuMode ? 2400 : 900;
-        const next = reduced ? work : Math.min(work, doneRef.current + work * dt / duration);
+        const next = Math.min(work, doneRef.current + work * dt / duration);
         updateDone(next);
         if (next >= work) setPhase("complete");
       }
@@ -276,7 +301,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
       if (raf !== null) cancelAnimationFrame(raf);
       resize?.disconnect();
     };
-  }, [visible, phase, reduced, cpuMode, theme, work]);
+  }, [inView, paintHeat, phase, reduced, cpuMode, theme, work]);
 
   const progress = work === 0 ? 0 : done / work;
   const headX = -78 + progress * 150;
@@ -414,7 +439,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
           <Box x={104} y={-66} w={5} d={137} z0={12} z1={20} />
         </svg>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12, alignItems: "center" }}>
+      <div ref={controlsRef} style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12, alignItems: "center" }}>
         <label style={{ fontSize: 12, display: "flex", gap: 8, alignItems: "center" }}>
           workload
           <input type="range" min={16} max={256} step={8} value={work} aria-label="Triangle workload"
