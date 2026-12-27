@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { FiArrowLeft, FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import ProjectImage from "@/components/ProjectImage";
+import { useVisibleInstrument } from "@/components/systems/useLive";
 
 const slides = [
   {
@@ -64,6 +65,7 @@ const stages = [
 ] as const;
 
 function GqModelFlow() {
+  const { ref, visible } = useVisibleInstrument();
   const [activeStage, setActiveStage] = useState(0);
   const activateOnKey = (event: KeyboardEvent<SVGGElement>, index: number) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -78,7 +80,7 @@ function GqModelFlow() {
         <h3 id="gq-model-title">from telescope data to a prediction</h3>
         <p>select a stage to see what happens</p>
       </div>
-      <div className="gq-model-scroller" role="region" aria-label="GQ Planets model flow; scroll horizontally on small screens" tabIndex={0}>
+      <div ref={ref} className="gq-model-scroller" role="region" aria-label="GQ Planets model flow; scroll horizontally on small screens" tabIndex={0}>
         <svg className="gq-model-svg" viewBox="0 0 1000 250" role="group" aria-labelledby="gq-flow-label gq-flow-desc">
           <title id="gq-flow-label">GQ Planets data and prediction flow</title>
           <desc id="gq-flow-desc">NASA telescope measurements pass through data preparation and a trained classifier, are checked against held-out data, then appear in a web application.</desc>
@@ -95,7 +97,7 @@ function GqModelFlow() {
           <path className="gq-flow-shadow" d="M48 211H952" />
           <path className="gq-flow-belt" d="M76 190H924" />
           {[94, 300, 500, 700, 902].map((x) => <circle key={x} className="gq-flow-roller" cx={x} cy="190" r="8" />)}
-          <path className="gq-flow-current" d="M92 190H923" />
+          <path className="gq-flow-current" d="M92 190H923" style={{ animationPlayState: visible ? "running" : "paused" }} />
           <path className="gq-flow-arrowhead" d="m930 190-10-6v12z" />
 
           <g className={`gq-flow-stage${activeStage === 0 ? " is-active" : ""}`} role="button" tabIndex={0} aria-pressed={activeStage === 0} aria-label="Stage one: NASA observations" onClick={() => setActiveStage(0)} onKeyDown={(event) => activateOnKey(event, 0)}>
