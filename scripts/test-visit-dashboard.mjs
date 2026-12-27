@@ -22,6 +22,8 @@ const visit = (n, fields = {}) => ({
 const report = (rows, filters = {}, directory = null, after = null) =>
   buildDashboard(rows.slice().reverse(), readFilters(filters), now, after, directory, secret);
 const views = (dashboard) => dashboard.days.flatMap((day) => day.visits);
+const trafficCounts = (dashboard) => Object.fromEntries(dashboard.trafficLinks.map(({ href, count }) =>
+  [new URL(href, "https://example.org").searchParams.get("traffic") ?? "browser", count]));
 
 test("only a trusted public Vercel address allows location and proxy evidence", () => {
   const capture = (headers, vercel = true) => captureConnection((key) => headers[key], "::ffff:127.0.0.1", vercel);
@@ -254,6 +256,47 @@ test("time and tab filters limit lookups while retaining full journeys and addre
   assert.equal(view.sourceKey, "github");
   assert.equal(view.position, 3);
   assert.deepEqual(view.journey.paths, ["/", "/projects", "/writing"]);
+});
+
+test("traffic filters skip unrelated lookups but keep all tab history, address views and traffic counts", () => {
+  const networkCalls = [], cityCalls = [];
+  const networks = { lookup(ip) { networkCalls.push(ip); return null; } };
+  const cities = { lookup(ip) { cityCalls.push(ip); return null; } };
+  const rows = [
+    visit(1, { at: now - 86_400_001, path: "/archive" }),
+    visit(2, { at: now - 86_400_000, referrer: "github.com", ip: "1.1.1.1" }),
+    visit(3, { traffic: "interaction", navigation: "spa", path: "/writing" }),
+    visit(4, { navigation: "spa", path: "/projects", ip: "::ffff:808:808" }),
+    visit(5, { traffic: "preview", ip: "9.9.9.9" }),
+    visit(6, { traffic: "gptbot" }),
+    visit(7, { traffic: "unconfirmed", ip: null }),
+  ];
+  const filters = { period: "24h", traffic: "interaction", geo: "dbip" };
+  const summary = buildDashboard(rows.reverse(), filters, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8"]);
+  assert.deepEqual(trafficCounts(summary), { browser: 3, interaction: 1, automation: 2, preview: 1, verified_ai: 1, unknown: 1, all: 6 });
+  const [view] = views(summary);
+  assert.equal(view.addressViews, 4);
+  assert.equal(view.sourceKey, "github");
+  assert.equal(view.position, 3);
+  assert.deepEqual(view.journey.paths, ["/archive", "/", "/writing", "/projects"]);
+});
+
+test("address, search and breakdown filters still scope traffic counts across cohorts", () => {
+  const rows = [
+    visit(1, { path: "/writing" }),
+    visit(2, { path: "/writing", traffic: "preview" }),
+    visit(3, { traffic: "preview", ip: "1.1.1.1" }),
+    visit(4, { traffic: "gptbot", ip: "1.1.1.1" }),
+  ];
+  const networks = { lookup: (ip) => ({ operator: ip === "8.8.8.8" ? "Example" : "Other" }) };
+  for (const filter of [{ address: addressKey("8.8.8.8", secret) }, { q: "example" }, { page: "/writing" }]) {
+    const summary = report(rows, { traffic: "preview", ...filter }, networks);
+    assert.deepEqual(views(summary).map((v) => v.id), [uuid(2)]);
+    assert.deepEqual(trafficCounts(summary), { browser: 1, interaction: 0, automation: 1, preview: 1, verified_ai: 0, unknown: 0, all: 2 });
+    if (filter.page) assert.deepEqual(summary.reports.page.map((row) => row.label), ["/", "/writing"]);
+  }
 });
 
 test("arrival attribution precedes date, page, traffic, campaign and organization filters", () => {
