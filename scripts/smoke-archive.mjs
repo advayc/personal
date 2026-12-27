@@ -187,6 +187,12 @@ try {
 
   await page.goto(origin + "/versions/2");
   await button("Close site versions").click();
+  const scan = page.locator(".mountain-scan");
+  assert.equal(await scan.evaluate(el => el.getAnimations().length), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const sweep = await scan.evaluate(el => el.getAnimations()[0].effect.getKeyframes());
+  assert.ok(sweep.every(frame => frame.transform && !("left" in frame)), "Mountain scan should animate via transform");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const accent = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--accent-color"));
   assert.equal(await accent(), "#9463BF");
   await button("Change accent color").click();

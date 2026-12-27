@@ -186,7 +186,11 @@ function MountainFooter() {
       </div>
       <style jsx>{`
         .mountain-scan { left: -30%; animation: mountain-scan 7s ease-in-out infinite; }
-        @keyframes mountain-scan { 0% { left: -30%; } 55%, 100% { left: 115%; } }
+        @keyframes mountain-scan {
+          0% { transform: translateX(0%) skewX(-18deg); }
+          /* Travel 145% of the landscape using the scan's own 18% width. */
+          55%, 100% { transform: translateX(calc(145% / .18)) skewX(-18deg); }
+        }
         @media (prefers-reduced-motion: reduce) { .mountain-scan { animation: none; } }
       `}</style>
     </section>
