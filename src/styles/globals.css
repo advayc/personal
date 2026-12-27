@@ -272,6 +272,7 @@ html[data-background="gray"], html[data-background="black"] { color-scheme: dark
   .page-intro > p { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  body, .portfolio, .command-dialog { transition: none !important; }
   .portfolio *, .command-dialog * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 .footer-meta { display: flex; align-items: center; gap: 18px; }
@@ -298,7 +299,8 @@ html[data-background="gray"], html[data-background="black"] { color-scheme: dark
 .skip-link:focus { clip-path: none; }
 .portfolio-hits span { color: var(--muted) !important; font-weight: 400; }
 
-.portrait { overflow: hidden; }
+/* Interpolating the button size would rerasterize both portraits on every frame. */
+.portrait { overflow: hidden; transition-property: color, background-color, border-color, border-radius, outline, outline-offset; }
 .portrait-home { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 3px; background: var(--accent-color); color: #fff; font-size: 10px; font-weight: 600; line-height: 1.5; letter-spacing: .08em; text-align: center; transform: translateY(100%); transition: transform 180ms ease; }
 .portrait:hover .portrait-home, .portrait:focus-visible .portrait-home { transform: translateY(0); }
 

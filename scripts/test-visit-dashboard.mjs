@@ -22,6 +22,8 @@ const visit = (n, fields = {}) => ({
 const report = (rows, filters = {}, directory = null, after = null) =>
   buildDashboard(rows.slice().reverse(), readFilters(filters), now, after, directory, secret);
 const views = (dashboard) => dashboard.days.flatMap((day) => day.visits);
+const trafficCounts = (dashboard) => Object.fromEntries(dashboard.trafficLinks.map(({ href, count }) =>
+  [new URL(href, "https://example.org").searchParams.get("traffic") ?? "browser", count]));
 
 test("only a trusted public Vercel address allows location and proxy evidence", () => {
   const capture = (headers, vercel = true) => captureConnection((key) => headers[key], "::ffff:127.0.0.1", vercel);
@@ -230,6 +232,9 @@ test("a city without a recorded region stays separate when following a map filte
   assert.deepEqual(views(report([full], filter)).map((row) => row.id), [full.id]);
   const older = { ...partial, at: now - 86_400_001, sessionId: otherTab };
   assert.equal(report([older, full], { ...filter, period: "24h", session: tab }).total, 0);
+  const address = addressKey(full.ip, secret);
+  assert.equal(report([full], { ...filter, address }).total, 1);
+  assert.equal(report([full, { ...partial, ip: "1.1.1.1" }], { ...filter, address }).total, 0);
 });
 
 test("time and tab filters limit lookups while retaining full journeys and address counts", () => {
@@ -254,6 +259,94 @@ test("time and tab filters limit lookups while retaining full journeys and addre
   assert.equal(view.sourceKey, "github");
   assert.equal(view.position, 3);
   assert.deepEqual(view.journey.paths, ["/", "/projects", "/writing"]);
+});
+
+test("traffic filters skip unrelated lookups but keep all tab history, address views and traffic counts", () => {
+  const networkCalls = [], cityCalls = [];
+  const networks = { lookup(ip) { networkCalls.push(ip); return null; } };
+  const cities = { lookup(ip) { cityCalls.push(ip); return null; } };
+  const rows = [
+    visit(1, { at: now - 86_400_001, path: "/archive" }),
+    visit(2, { at: now - 86_400_000, referrer: "github.com", ip: "1.1.1.1" }),
+    visit(3, { traffic: "interaction", navigation: "spa", path: "/writing" }),
+    visit(4, { navigation: "spa", path: "/projects", ip: "::ffff:808:808" }),
+    visit(5, { traffic: "preview", ip: "9.9.9.9" }),
+    visit(6, { traffic: "gptbot" }),
+    visit(7, { traffic: "unconfirmed", ip: null }),
+  ];
+  const filters = { period: "24h", traffic: "interaction", geo: "dbip" };
+  const summary = buildDashboard(rows.reverse(), filters, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8"]);
+  assert.deepEqual(trafficCounts(summary), { browser: 3, interaction: 1, automation: 2, preview: 1, verified_ai: 1, unknown: 1, all: 6 });
+  const [view] = views(summary);
+  assert.equal(view.addressViews, 4);
+  assert.equal(view.sourceKey, "github");
+  assert.equal(view.position, 3);
+  assert.deepEqual(view.journey.paths, ["/archive", "/", "/writing", "/projects"]);
+});
+
+test("the same IP filter limits lookups while preserving journeys across addresses and traffic totals", () => {
+  const networkCalls = [], cityCalls = [];
+  const networks = { lookup(ip) { networkCalls.push(ip); return { asn: 64500 }; } };
+  const cities = { lookup(ip) { cityCalls.push(ip); return { city: "Toronto", country: "CA" }; } };
+  const rows = [
+    visit(1, { at: now - 86_400_001, sessionId: otherTab }),
+    visit(2, { at: now - 86_400_000, ip: "1.1.1.1", referrer: "github.com" }),
+    visit(3, { navigation: "spa", path: "/writing", ip: "::ffff:808:808", traffic: "interaction" }),
+    visit(4, { navigation: "spa", path: "/projects", ip: "9.9.9.9" }),
+    visit(5, { navigation: "spa", path: "/systems" }),
+    visit(6, { traffic: "preview" }),
+    visit(7, { traffic: "gptbot", ip: "1.1.1.1" }),
+    visit(8, { traffic: "unconfirmed", ip: null }),
+  ].reverse();
+  const filters = { address: addressKey("8.8.8.8", secret), period: "24h", geo: "dbip" };
+  const summary = buildDashboard(rows, { ...filters, traffic: "interaction" }, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8"]);
+  assert.deepEqual(trafficCounts(summary), { browser: 2, interaction: 1, automation: 1, preview: 1, verified_ai: 0, unknown: 0, all: 3 });
+  assert.equal(summary.total, 1);
+  const [view] = views(summary);
+  assert.equal(view.address, filters.address);
+  assert.equal(view.addressViews, 4);
+  assert.equal(view.sourceKey, "github");
+  assert.equal(view.position, 2);
+  assert.deepEqual(view.journey.paths, ["/", "/writing", "/projects", "/systems"]);
+
+  const details = buildDashboard(rows, { ...filters, q: "AS64500", page: "/writing" }, now, null, networks, secret, cities);
+  assert.deepEqual(networkCalls, ["8.8.8.8", "8.8.8.8"]);
+  assert.deepEqual(cityCalls, ["8.8.8.8", "8.8.8.8"]);
+  assert.deepEqual(views(details).map((v) => v.id), [uuid(3)]);
+  assert.deepEqual(details.reports.page.map((row) => row.label), ["/systems", "/writing"]);
+  assert.equal(trafficCounts(details).all, 1);
+});
+
+test("the same IP filter skips lookups for stale keys, private IPs and matches outside the selected traffic", () => {
+  const directory = { lookup: (ip) => assert.fail(`unexpected lookup for ${ip}`) };
+  const rows = [visit(3, { ip: "invalid" }), visit(2, { traffic: "preview" }), visit(1, { ip: "10.0.0.1" })];
+  const same = (address) => buildDashboard(rows, { address, geo: "dbip" }, now, null, directory, secret, directory);
+  const stale = addressKey("8.8.8.8", "cd".repeat(32));
+  assert.equal(trafficCounts(same(stale)).all, 0);
+  const preview = same(addressKey("8.8.8.8", secret));
+  assert.equal(preview.total, 0);
+  assert.equal(trafficCounts(preview).preview, 1);
+  assert.deepEqual(views(same(addressKey("10.0.0.1", secret))).map((v) => v.ip), ["10.0.0.1"]);
+});
+
+test("address, search and breakdown filters still scope traffic counts across cohorts", () => {
+  const rows = [
+    visit(1, { path: "/writing" }),
+    visit(2, { path: "/writing", traffic: "preview" }),
+    visit(3, { traffic: "preview", ip: "1.1.1.1" }),
+    visit(4, { traffic: "gptbot", ip: "1.1.1.1" }),
+  ];
+  const networks = { lookup: (ip) => ({ operator: ip === "8.8.8.8" ? "Example" : "Other" }) };
+  for (const filter of [{ address: addressKey("8.8.8.8", secret) }, { q: "example" }, { page: "/writing" }]) {
+    const summary = report(rows, { traffic: "preview", ...filter }, networks);
+    assert.deepEqual(views(summary).map((v) => v.id), [uuid(2)]);
+    assert.deepEqual(trafficCounts(summary), { browser: 1, interaction: 0, automation: 1, preview: 1, verified_ai: 0, unknown: 0, all: 2 });
+    if (filter.page) assert.deepEqual(summary.reports.page.map((row) => row.label), ["/", "/writing"]);
+  }
 });
 
 test("arrival attribution precedes date, page, traffic, campaign and organization filters", () => {
@@ -353,6 +446,32 @@ test("pagination retains filters and totals, bounds journeys, and isolates autom
   assert.equal(automation.arrivals, 0);
   assert.equal(report(rows, { traffic: "verified_ai" }).total, 1);
   assert.equal(report(rows, { traffic: "unknown" }).total, 1);
+});
+
+test("recent address links follow the page while counts include other pages and traffic", () => {
+  const rows = [
+    visit(1, { ip: null }), visit(2, { ip: "invalid" }), visit(3, { ip: "10.0.0.1" }),
+    visit(4, { ip: "::ffff:808:808" }), visit(5),
+    ...Array.from({ length: 24 }, (_, i) => visit(i + 6, { ip: `1.1.1.${i + 1}` })),
+    visit(30), visit(31, { traffic: "preview" }),
+  ];
+  const first = report(rows);
+  const address = addressKey("8.8.8.8", secret);
+  assert.equal(views(first)[0].address, address);
+  const after = new URL(first.older, "https://example.org").searchParams.get("after");
+  const second = report(rows, {}, null, after);
+  assert.deepEqual(views(second).map((v) => [v.address, v.addressViews]), [
+    [address, 4], [address, 4], [addressKey("10.0.0.1", secret), 1], [null, 0], [null, 0],
+  ]);
+  assert.equal(second.older, null);
+  const empty = report(rows, {}, null, uuid(1));
+  assert.equal(empty.total, 30);
+  assert.deepEqual(empty.days, []);
+  assert.deepEqual(views(report(rows, { address, traffic: "all" })).map((v) => v.id), [31, 30, 5, 4].map(uuid));
+
+  const otherSecret = "cd".repeat(32);
+  const other = buildDashboard(rows.slice().reverse(), {}, now, after, null, otherSecret);
+  assert.equal(views(other)[0].address, addressKey("8.8.8.8", otherSecret));
 });
 
 test("Toronto reports include the full local day across both clock changes", () => {

@@ -10,10 +10,15 @@ export type CityDirectory = {
   lookup: (ip: string) => IpLocation | null;
 };
 
-let directory: Promise<CityDirectory | null> | undefined;
+// Next bundles the admin page and the lookup API separately. Share one public
+// snapshot in production, but let development reload the module and its reader.
+const cityKey = Symbol.for("advay.ca.dbip-city.v1");
+type CitySnapshot = { file: string; value: CityDirectory | Promise<CityDirectory | null> };
+const cache = (process.env.NODE_ENV === "production" ? globalThis : {}) as { [cityKey]?: CitySnapshot };
+let unavailable: string | undefined;
 
-async function openCity(): Promise<CityDirectory | null> {
-  const data = await readFile(path.join(process.cwd(), ".visit-data", "dbip-city.mmdb"));
+async function openCity(file: string): Promise<CityDirectory | null> {
+  const data = await readFile(file);
   const reader = new Reader<CityResponse>(data);
   if (reader.metadata.databaseType !== "DBIP-City-Lite") return null;
   const edition = reader.metadata.buildEpoch.toISOString().slice(0, 10);
@@ -21,8 +26,23 @@ async function openCity(): Promise<CityDirectory | null> {
 }
 
 // Only open the large city directory on a detail lookup or when the admin explicitly selects this source.
-export function loadCityDirectory() {
-  return directory ??= openCity().catch(() => null);
+export async function loadCityDirectory() {
+  const file = path.join(process.cwd(), ".visit-data", "dbip-city.mmdb");
+  const current = cache[cityKey];
+  if (current?.file === file) return current.value;
+  if (unavailable === file) return null;
+
+  const snapshot: CitySnapshot = { file, value: openCity(file).catch(() => null) };
+  cache[cityKey] = snapshot;
+  const directory = await snapshot.value;
+  // Drop the opening promise and its request context. Keep a failure local
+  // to this bundle so the other route can still try its own first load.
+  if (directory) snapshot.value = directory;
+  else {
+    unavailable = file;
+    if (cache[cityKey] === snapshot) delete cache[cityKey];
+  }
+  return directory;
 }
 
 function estimate(reader: Reader<CityResponse>, ip: string, dataAsOf: string): IpLocation | null {

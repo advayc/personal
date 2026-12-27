@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FiArrowRight, FiArrowUpRight, FiCopy, FiExternalLink, FiPlay } from "react-icons/fi";
 
 const examples = [
@@ -179,6 +179,7 @@ export default function NumsShowcase() {
   const [example, setExample] = useState(0);
   const [counts, setCounts] = useState(examples.map((item) => item.initial));
   const [step, setStep] = useState(-1);
+  const stepTimers = useRef<number[]>([]);
   const [id, setId] = useState(examples[0].id);
   const selected = examples[example];
   const count = counts[example];
@@ -187,19 +188,30 @@ export default function NumsShowcase() {
     setId(selected.id);
   }, [selected.id]);
 
+  const clearStepTimers = () => {
+    for (const timer of stepTimers.current) window.clearTimeout(timer);
+    stepTimers.current.length = 0;
+  };
+
+  useEffect(() => clearStepTimers, []);
+
   const choose = (index: number) => {
+    clearStepTimers();
     setExample(index);
     setStep(-1);
   };
 
   const send = () => {
+    clearStepTimers();
     setCounts((current) =>
       current.map((value, i) => i === example ? value + 1 : value),
     );
     setStep(0);
-    window.setTimeout(() => setStep(1), 420);
-    window.setTimeout(() => setStep(2), 940);
-    window.setTimeout(() => setStep(-1), 1800);
+    stepTimers.current.push(
+      window.setTimeout(() => setStep(1), 420),
+      window.setTimeout(() => setStep(2), 940),
+      window.setTimeout(() => setStep(-1), 1800),
+    );
   };
 
   const isBadge = example === 2;

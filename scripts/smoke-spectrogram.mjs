@@ -52,9 +52,10 @@ try {
   const fills = () => page.evaluate(() => window.plotFills);
   const painted = before => page.waitForFunction(n => window.plotFills > n, before);
   const bitmap = () => canvas.evaluate(el => el.toDataURL());
+  const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const resize = async (width, height) => {
     await page.setViewportSize({ width, height });
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await afterPaint();
   };
 
   await page.goto(origin + "/writing/lossy-compression");
@@ -68,8 +69,49 @@ try {
   assert.equal(await fills(), initial, "height-only resizes should reuse the plot");
   assert.ok(await bitmap() === original, "skipping a paint must preserve the bitmap");
 
-  await page.keyboard.press("l");
+  // Dispatch the burst in one turn so the test doesn't race the resize timer.
+  const duringResize = await canvas.evaluate(el => {
+    el.style.transition = "none";
+    for (const width of [540, 520, 500]) {
+      el.style.width = width + "px";
+      window.dispatchEvent(new Event("resize"));
+    }
+    return window.plotFills;
+  });
+  assert.equal(duringResize, initial, "distant width changes should wait for the final size");
   await painted(initial);
+  assert.equal(await fills(), 2 * initial, "one paint should cover the burst");
+  assert.equal(await canvas.evaluate(el => el.width), 750, "the settled bitmap should use the last width at 1.5x");
+
+  const onReveal = await canvas.evaluate(async el => {
+    el.style.removeProperty("width");
+    window.dispatchEvent(new Event("resize"));
+    const before = window.plotFills;
+    el.scrollIntoView({ behavior: "instant", block: "center" });
+    await new Promise(requestAnimationFrame);
+    return window.plotFills - before;
+  });
+  assert.equal(onReveal, initial, "scrolling back should refresh the plot by the next frame");
+  assert.ok(await bitmap() === original, "returning to the original size should restore the exact bitmap");
+  const nearby = await canvas.evaluate(el => {
+    el.style.width = "520px";
+    window.dispatchEvent(new Event("resize"));
+    const visible = el.width;
+    window.scrollBy({ top: el.getBoundingClientRect().top - innerHeight - 100, behavior: "instant" });
+    el.style.width = "500px";
+    window.dispatchEvent(new Event("resize"));
+    const near = el.width;
+    el.style.removeProperty("width");
+    window.dispatchEvent(new Event("resize"));
+    el.style.removeProperty("transition");
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return [visible, near];
+  });
+  assert.deepEqual(nearby, [780, 750], "visible and nearby widths should paint synchronously");
+
+  const beforeTheme = await fills();
+  await page.keyboard.press("l");
+  await painted(beforeTheme);
   const themed = await bitmap();
   assert.ok(themed !== original, "theme should update the axes");
   await canvas.evaluate(el => {
@@ -86,11 +128,19 @@ try {
 
   const light = await fills();
   await page.locator(".writing-font-picker summary").click();
+  await page.locator(".writing-body").evaluate(el => {
+    window.fontTransitions = new Set();
+    el.addEventListener("transitionrun", event => {
+      if (/^(font-size|line-height|width|max-width|height|margin-|padding-|vertical-align|top|letter-spacing)/.test(event.propertyName)) {
+        window.fontTransitions.add(event.propertyName);
+      }
+    });
+  });
   await page.locator(".writing-font-option-mono").click();
-  await page.locator(".writing-body").evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await painted(light);
+  assert.deepEqual(await page.evaluate(() => [...window.fontTransitions]), [], "changing fonts should not animate article layout");
   const mono = await fills();
-  assert.equal(mono - light, initial, "the font transition should produce one final paint");
+  assert.equal(mono - light, initial, "the font change should produce one final paint");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 819, deviceScaleFactor: 3, mobile: false });
   await painted(mono);
@@ -102,8 +152,17 @@ try {
   const narrow = await fills();
   await canvas.hover();
   await readout.filter({ hasText: /-180\.0 dBFS/ }).waitFor();
+  await page.locator(".audio-spectrogram svg").evaluate(svg => {
+    window.cursorTransitions = [];
+    svg.addEventListener("transitionrun", ({ propertyName }) => {
+      if (["cx", "cy", "d"].includes(propertyName)) window.cursorTransitions.push(propertyName);
+    });
+  });
   await canvas.press("Home");
   await readout.filter({ hasText: /^0\.000 s/ }).waitFor();
+  await canvas.press("ArrowUp");
+  await afterPaint();
+  assert.deepEqual(await page.evaluate(() => window.cursorTransitions), [], "the cursor should move with the readout");
   assert.equal(await fills(), narrow, "inspecting bins should only update the overlay");
   await page.getByRole("button", { name: "64 kbps", exact: true }).click();
   await painted(narrow);

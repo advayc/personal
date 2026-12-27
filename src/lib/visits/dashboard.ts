@@ -45,7 +45,7 @@ type Tab = {
   views: Map<string, { entry: Entry | null; position: number }>;
 };
 type Network = ReturnType<NetworkDirectory["lookup"]>;
-type Connection = { publicIp: boolean; key: string; network: Network; location: ReturnType<CityDirectory["lookup"]>; count: number };
+type Connection = { publicIp: boolean; key?: string; network: Network; location: ReturnType<CityDirectory["lookup"]>; count: number };
 
 function isArrival(visit: Visit) {
   return !visit.internal && (!visit.navigation || visit.navigation === "navigate");
@@ -95,10 +95,12 @@ function indexTab(tab: Tab) {
 }
 
 function classify(records: Visit[], directory: NetworkDirectory | null, secret: string,
-  places: CityDirectory | "capture" | null, since: number, session?: string) {
+  places: CityDirectory | "capture" | null, since: number, { session, address }: Filters,
+  filterTraffic?: (kind: TrafficKind) => boolean) {
   const tabs = new Map<string, Tab>();
   const connections = new Map<string, Connection>();
   const excludedViews = new Map<string, number>();
+  const addressMatches = address ? new Map<string, boolean>() : null;
   const automation = new Map<string, boolean>();
   function isAutomated(agent: string) {
     if (!automation.has(agent)) automation.set(agent, reportedAutomation(agent));
@@ -117,10 +119,18 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
       tabs.set(sessionId, tab);
       tab.records.push(visit);
     }
-    // Address totals span all retained traffic, even when a row needs no enrichment.
     const ip = lookupAddress(visit.ip);
-    if (inSession && visit.at >= since) ordered.push({ visit, sessionId, trafficKind, tab, ip });
-    else if (ip) excludedViews.set(ip, (excludedViews.get(ip) ?? 0) + 1);
+    const inScope = inSession && visit.at >= since;
+    // Check each canonical IP once, after collecting tab history and before counting traffic.
+    if (inScope && addressMatches) {
+      if (!ip) continue;
+      if (!addressMatches.has(ip)) addressMatches.set(ip, addressKey(ip, secret) === address);
+      if (!addressMatches.get(ip)) continue;
+    }
+    // Address totals span all retained traffic, even when a row needs no enrichment.
+    if (inScope && (!filterTraffic || filterTraffic(trafficKind))) {
+      ordered.push({ visit, sessionId, trafficKind, tab, ip });
+    } else if (ip) excludedViews.set(ip, (excludedViews.get(ip) ?? 0) + 1);
   }
   return ordered.map(({ visit, sessionId, trafficKind, tab, ip }) => {
     if (tab && !tab.views.size) indexTab(tab);
@@ -130,7 +140,7 @@ function classify(records: Visit[], directory: NetworkDirectory | null, secret: 
       if (!connection) {
         const publicIp = isPublicAddress(ip);
         connection = {
-          key: addressKey(ip, secret), publicIp, count: excludedViews.get(ip) ?? 0,
+          key: address, publicIp, count: excludedViews.get(ip) ?? 0,
           network: publicIp ? directory?.lookup(ip) ?? null : null,
           location: publicIp && places !== "capture" ? places?.lookup(ip) ?? null : null,
         };
@@ -239,14 +249,22 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
   directory: NetworkDirectory | null, secret: string, cities: CityDirectory | null = null) {
   const local = filters.geo === "dbip";
   const since = now - (filters.period === "24h" ? 1 : filters.period === "7d" ? 7 : 30) * DAY;
-  const visits = classify(records, directory, secret, local ? cities : "capture", since, filters.session);
+  const selected = breakdownKeys.filter((key) => filters[key]);
+  const trafficCounts = new Map<TrafficKind, number>();
+  function countAndMatchTraffic(kind: TrafficKind, included = true) {
+    if (included) trafficCounts.set(kind, (trafficCounts.get(kind) ?? 0) + 1);
+    return matchesTraffic(kind, filters.traffic);
+  }
+  // Only these filters need enriched rows from other traffic groups to count the traffic links.
+  const needsDetails = Boolean(filters.q || selected.length);
+  const visits = classify(records, directory, secret, local ? cities : "capture", since, filters,
+    needsDetails ? undefined : countAndMatchTraffic);
   const todayKey = dayKey.format(now);
   const yesterday = new Date(todayKey + "T12:00:00Z");
   const yesterdayKey = dayKey.format(yesterday.getTime() - DAY);
   const search = filters.q?.toLowerCase();
 
   // Count siblings against the other selected dimensions. Send only the leading rows to the browser.
-  const selected = breakdownKeys.filter((key) => filters[key]);
   // Earlier place links omitted the region. Honor those only when the label
   // isn't itself a current place, or a city with a missing region absorbs its neighbors.
   const legacyPlace = !local && filters.place && !records.some((visit) => locationLabel(visit) === filters.place);
@@ -254,18 +272,16 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
     return selected.every((key) => key === skip || v[key] === filters[key]
       || (legacyPlace && key === "place" && locationLabel({ city: v.city, region: null, country: v.country }) === filters.place));
   }
-  const trafficCounts = new Map<TrafficKind, number>();
   const byTraffic: ClassifiedVisit[] = [];
-  const filtered: ClassifiedVisit[] = [];
-  for (const visit of visits) {
-    if (filters.address && visit.connection?.key !== filters.address) continue;
-    if (search && !matchesSearch(visit, search)) continue;
-    const included = matches(visit);
-    const kind = visit.trafficKind;
-    if (included) trafficCounts.set(kind, (trafficCounts.get(kind) ?? 0) + 1);
-    if (!matchesTraffic(kind, filters.traffic)) continue;
-    byTraffic.push(visit);
-    if (included) filtered.push(visit);
+  const filtered: ClassifiedVisit[] = needsDetails ? [] : visits;
+  if (needsDetails) {
+    for (const visit of visits) {
+      if (search && !matchesSearch(visit, search)) continue;
+      const included = matches(visit);
+      if (!countAndMatchTraffic(visit.trafficKind, included)) continue;
+      byTraffic.push(visit);
+      if (included) filtered.push(visit);
+    }
   }
   const reports = {} as Record<BreakdownKey, Row[]>;
   for (const key of breakdownKeys) {
@@ -308,6 +324,8 @@ export function buildDashboard(records: Visit[], filters: Filters, now: number, 
   const visible = filtered.slice(start, start + MAX_RECENT);
   const days: Day[] = [];
   for (const visit of visible) {
+    // Only visible rows need a link. Visits from the same canonical IP share a connection.
+    if (visit.connection && visit.ip) visit.connection.key ||= addressKey(visit.ip, secret);
     const key = localDay(visit.at);
     const label = key === todayKey ? "today" : key === yesterdayKey ? "yesterday" : dayLabel.format(visit.at).toLowerCase();
     if (days.at(-1)?.label !== label) days.push({ label, visits: [] });

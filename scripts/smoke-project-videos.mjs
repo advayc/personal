@@ -16,6 +16,33 @@ try {
   await page.route(url => url.origin !== origin || url.pathname.startsWith("/api/"), route =>
     new URL(route.request().url()).origin === origin ? route.fulfill({ status: 204 }) : route.abort());
 
+  // Keep the first preview pending until keyboard focus has moved away.
+  await page.goto(origin + "/projects");
+  const row = page.locator('.project-row:has(a[href="/projects/focus"])');
+  const preview = await row.locator("button[aria-haspopup=dialog] video").elementHandle();
+  const clip = "**/projects/focus-preview.mp4*";
+  const stalled = Promise.withResolvers();
+  await page.route(clip, async route => {
+    await stalled.promise;
+    await route.abort();
+  }, { times: 1 });
+  const pending = page.waitForRequest(clip);
+  await row.locator("a.project-row-copy").focus();
+  await page.keyboard.press("Tab");
+  await pending;
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(video =>
+    video.paused && !video.hasAttribute("src") && video.networkState === video.NETWORK_EMPTY, preview);
+  stalled.resolve();
+
+  // Retry by mouse. A started clip must stay loaded when the pointer leaves.
+  await row.locator("button[aria-haspopup=dialog]").hover();
+  await page.waitForFunction(video => video.currentTime > 0.1, preview);
+  await page.mouse.move(1, 1);
+  await row.locator('video[data-visible="false"]').waitFor();
+  await page.waitForTimeout(100);
+  assert.ok(await preview.evaluate(video => video.paused && video.currentSrc && video.currentTime > 0));
+
   // Cover both an explicitly versioned clip and one with an unversioned preview.
   for (const slug of ["chess-tile-cnn", "ib-psychology"]) {
     const { demo } = projects.find(project => project.slug === slug);

@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { FiMinus, FiPlus, FiRotateCcw } from "react-icons/fi";
-import { cityLabels, useAtlas, type TileData } from "./atlas";
+import { cityLabels, cityPriorities, useAtlas, type TileData } from "./atlas";
 import { useStreetLayer } from "./StreetLayer";
 import {
   centeredView, clusterPoints, COUNTRY_SCALE, countryView, estimateBounds, EXTENT, fitPoints, GRID, limitView, MAX_SCALE, radiusPath, scaleBar, screenPoint, visibleTiles, zoom,
@@ -76,9 +76,10 @@ export function AtlasCanvas({ label, pins, country = "", position, setPosition, 
   const street = useStreetLayer(view, size, streets);
   const groups = clusterPoints(pins, view, size, selectPlace ? 42 : 28);
   const gutter = Math.max(0, (size.width - view.scale) / 2);
+  const preferred = useMemo(() => cityPriorities(pins.map((pin) => pin.label.split(",")[0])), [pins]);
   const labels = street.ready ? [] : cityLabels(tiles, size, groups.map((group) => ({
     ...group, radius: selectPlace ? 21 : group.indices.length > 1 ? 24 : 14,
-  })), overview, pins.map((pin) => pin.label.split(",")[0]), gutter);
+  })), overview, preferred, gutter);
   const bar = scaleBar(view);
   const focus = pins.length === 1 ? pins[0] : null;
   const close = focus?.point ?? (initial.scale >= 32768 ? initial : null);

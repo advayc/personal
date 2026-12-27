@@ -71,7 +71,6 @@ export default function GqAtlasShowcase() {
             width={screen.width}
             height={screen.height}
             sizes="(max-width: 680px) calc(100vw - 48px), (max-width: 1088px) 64vw, 650px"
-            priority={activeScreen === 0}
           />
         </div>
         <figcaption className={styles.screenCaption} aria-live="polite" aria-atomic="true">

@@ -2,8 +2,8 @@ import type { GetServerSideProps, InferGetServerSidePropsType } from "next";
 import dynamic from "next/dynamic";
 import Head from "next/head";
 import Link from "next/link";
-import { useRouter } from "next/router";
-import { useEffect, useState, type CSSProperties } from "react";
+import Router, { useRouter } from "next/router";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { FiArrowRight, FiBriefcase, FiChevronDown, FiCpu, FiEye, FiEyeOff, FiGlobe, FiHelpCircle, FiLink, FiMonitor, FiSearch, FiUser, FiX } from "react-icons/fi";
 import { PageIcon, PlaceIcon, SourceIcon } from "@/components/VisitIcons";
 import VisitDetails, { CopyButton } from "@/components/visits/VisitDetails";
@@ -180,27 +180,17 @@ const PANELS = {
 } as const;
 type Panel = keyof typeof PANELS;
 
-function Reports({ dashboard, destinations }: { dashboard: Dashboard; destinations: string[] }) {
+function Reports({ dashboard, destinations, selectPanel }: {
+  dashboard: Dashboard; destinations: string[]; selectPanel: (section: Panel) => void;
+}) {
   const { filters, networkEdition, typeEdition, relayEdition, publicIps, withNetwork, knownSources, total } = dashboard;
-  const router = useRouter();
-  const panel = reportSection(filters);
-  const [pending, setPending] = useState<Panel | null>(null);
-  async function selectPanel(section: Panel) {
-    setPending(section);
-    const after = typeof router.query.after === "string" ? router.query.after : null;
-    try {
-      await router.replace(filterHref(filters, { section, after }), undefined, { scroll: false });
-    } finally {
-      setPending((value) => value === section ? null : value);
-    }
-  }
-  const shown = pending ?? panel;
+  const shown = reportSection(filters);
   return (
     <section aria-label="Traffic breakdowns" className={styles.reports}>
       <div className={styles.switcher} role="group" aria-label="Breakdown type">
         {(Object.keys(PANELS) as Panel[]).map((value) => (
           <button type="button" key={value} aria-pressed={shown === value} onClick={() => {
-            if (shown !== value) void selectPanel(value);
+            if (shown !== value) selectPanel(value);
           }}>{PANELS[value].label}</button>
         ))}
       </div>
@@ -261,6 +251,9 @@ function Search({ filters }: { filters: Filters }) {
 
 function VisitRow({ visit }: { visit: RecentVisit }) {
   const [open, setOpen] = useState(false);
+  // A fresh server snapshot can contain the same visit, even while the row is open.
+  const [snapshot, setSnapshot] = useState({ visit, revision: 0 });
+  if (snapshot.visit !== visit) setSnapshot({ visit, revision: snapshot.revision + 1 });
   const context = [visit.organization, visit.ref && visit.ref !== visit.organization && `ref=${visit.ref}`].filter(Boolean).join(" · ");
   return (
     <li>
@@ -285,28 +278,79 @@ function VisitRow({ visit }: { visit: RecentVisit }) {
           </span>
           <FiChevronDown className={styles.chevron} aria-hidden="true" />
         </summary>
-        {open && <VisitDetails visit={visit} />}
+        <VisitDetails key={`${snapshot.revision}-${visit.id}-${visit.at}-${visit.ip}-${visit.address}`} visit={visit} open={open} />
       </details>
     </li>
   );
 }
 
-function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinations: string[] }) {
-  const { total, today, browserViews, sessions, sessionViews, interactions, networks, days, older, newest, active, trafficLinks, clearFiltersHref, filters, updated } = dashboard;
+function useReportSection({ reports, filters, newest, placePoints }: Dashboard) {
   const router = useRouter();
+  const [pending, selectPanel] = useState<Panel | null>(null);
+  const [loading, setLoading] = useState(false);
+  const freshUntil = useRef(0);
+
   useEffect(() => {
+    // A shallow replace changes useRouter() but doesn't deliver new reports.
+    freshUntil.current = Date.now() + REFRESH_MS;
+    let navigating = false;
+    const start = (_url: string, { shallow }: { shallow: boolean }) => {
+      if (!shallow) { navigating = true; setLoading(true); }
+    };
+    const finish = () => { navigating = false; setLoading(false); };
     const refresh = () => {
-      if (!newest && !document.querySelector("details[open], dialog[open], input:focus, select:focus, figure:focus-within, figure[data-streets]") && document.visibilityState === "visible") {
-        void router.replace(router.asPath, undefined, { scroll: false });
+      if (!navigating && !newest && !document.querySelector("details[open], dialog[open], input:focus, select:focus, figure:focus-within, figure[data-streets]") && document.visibilityState === "visible") {
+        void Router.replace(Router.asPath, undefined, { scroll: false });
       }
     };
+    // Two history entries marked shallow can have completely different filters.
+    Router.beforePopState(({ url, as, options }) => {
+      selectPanel(null);
+      if (!options.shallow || !as.startsWith(`${ADMIN_PATH}?`)) return true;
+      void Router.replace(url, as, { ...options, shallow: false });
+      return false;
+    });
+    Router.events.on("routeChangeStart", start);
+    Router.events.on("routeChangeComplete", finish);
+    Router.events.on("routeChangeError", finish);
     const timer = window.setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      Router.beforePopState(() => true);
+      Router.events.off("routeChangeStart", start);
+      Router.events.off("routeChangeComplete", finish);
+      Router.events.off("routeChangeError", finish);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [router, newest]);
+  }, [reports, newest]);
+
+  // Let a pending filter or refresh finish before applying the last selection.
+  useEffect(() => {
+    if (!pending || loading) return;
+    if (router.query.section === pending) {
+      selectPanel(null);
+      return;
+    }
+    const after = typeof router.query.after === "string" ? router.query.after : null;
+    const shallow = Date.now() < freshUntil.current && (pending !== "places" || placePoints !== null);
+    void router.replace(filterHref(filters, { section: pending, after }), undefined, { scroll: false, shallow })
+      .finally(() => selectPanel((value) => value === pending ? null : value));
+  }, [pending, loading, router, filters, placePoints]);
+
+  return { section: pending ?? readFilters(router.query).section, selectPanel };
+}
+
+function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinations: string[] }) {
+  const { total, today, browserViews, sessions, sessionViews, interactions, networks, days, older, newest, active, trafficLinks, clearFiltersHref, updated } = dashboard;
+  const { section, selectPanel } = useReportSection(dashboard);
+  const filters = section ? { ...dashboard.filters, section } : dashboard.filters;
+  function sectionHref(href: string) {
+    if (!section || section === dashboard.filters.section) return href;
+    const url = new URL(href, SITE_ORIGIN);
+    url.searchParams.set("section", section);
+    return url.pathname + url.search;
+  }
   return (
     <>
       <section className={styles.titleBar}>
@@ -331,7 +375,7 @@ function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinati
       </dl>
       <nav className={styles.filters} aria-label="Traffic type">
         {trafficLinks.map((link) => (
-          <Link key={link.label} href={link.href} scroll={false} prefetch={false} className={styles.chip} aria-current={link.active ? "true" : undefined}>
+          <Link key={link.label} href={sectionHref(link.href)} scroll={false} prefetch={false} className={styles.chip} aria-current={link.active ? "true" : undefined}>
             {link.label} <span>{link.count}</span>
           </Link>
         ))}
@@ -341,15 +385,15 @@ function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinati
         {active.length > 0 && (
           <nav className={styles.active} aria-label="Active filters">
             {active.map((filter) => (
-              <Link key={filter.key} href={filter.clear} scroll={false} prefetch={false} className={styles.chip}>
+              <Link key={filter.key} href={sectionHref(filter.clear)} scroll={false} prefetch={false} className={styles.chip}>
                 {filter.label} <FiX aria-label={`Remove ${filter.key} filter`} />
               </Link>
             ))}
-            <Link href={clearFiltersHref} scroll={false} prefetch={false} className={styles.clearAll}>clear</Link>
+            <Link href={sectionHref(clearFiltersHref)} scroll={false} prefetch={false} className={styles.clearAll}>clear</Link>
           </nav>
         )}
       </div>
-      <Reports dashboard={dashboard} destinations={destinations} />
+      <Reports dashboard={{ ...dashboard, filters }} destinations={destinations} selectPanel={selectPanel} />
       <section className={styles.recent} aria-labelledby="recent-title">
         <div className={styles.recentTitle}>
           <h2 id="recent-title">{newest ? "earlier activity" : "recent activity"}</h2>
@@ -366,8 +410,8 @@ function Activity({ dashboard, destinations }: { dashboard: Dashboard; destinati
           </p>
         )}
         <nav className={styles.pager} aria-label="Visit history">
-          {newest && <Link prefetch={false} href={newest}>newest views</Link>}
-          {older && <Link prefetch={false} href={older}>older views</Link>}
+          {newest && <Link prefetch={false} href={sectionHref(newest)}>newest views</Link>}
+          {older && <Link prefetch={false} href={sectionHref(older)}>older views</Link>}
         </nav>
         <p className={styles.note}>Arrivals count distinct entries linked to these browser views. A tab can have several arrivals and one IP can serve many tabs. Reported input means a pointer, wheel or keyboard event on a visible page. Counts cover retained, rate-limited records. The latest view refreshes every 30 seconds and pauses while you inspect a visit.</p>
       </section>

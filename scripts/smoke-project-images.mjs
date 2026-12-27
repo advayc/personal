@@ -9,6 +9,8 @@ try {
   for (const [slug, section, file, width, dpr, candidateWidth] of [
     ["gq-planets", ".gq-slide-figure", "gq-slides/1.webp", 390, 2, 750],
     ["gq-planets", ".gq-slide-figure", "gq-slides/1.webp", 1050, 2, 1800],
+    ["gq-atlas", '[aria-label="GQ Atlas screenshots"]', "gq-atlas/globe.webp", 390, 3, 1080],
+    ["gq-atlas", '[aria-label="GQ Atlas screenshots"]', "gq-atlas/globe.webp", 1366, 2, 1920],
     ["gq-atlas", "#presentation", "gq-atlas/slide-1.webp", 390, 2, 750],
     ["gq-atlas", "#presentation", "gq-atlas/slide-1.webp", 1050, 2, 1440],
     ["ib-psychology", "[aria-labelledby=session-heading]", "ib-psychology/start-instructor.webp", 390, 1, 384],

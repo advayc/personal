@@ -30,7 +30,7 @@ const nextConfig = {
       // Keep the original WebPs as fresh as the resized ProjectImage variants.
       ...[
         '/projects/gq-slides/:slide.webp',
-        '/projects/gq-atlas/:image(slide-\\d+|compare|comparison-chart|hydrology|projection|scatter).webp',
+        '/projects/gq-atlas/:image(slide-\\d+|compare|comparison-chart|globe|hydrology|projection|scatter).webp',
         '/projects/ib-psychology/:screen.webp',
         '/projects/chess-tile-cnn/:image(opera-game-review|scan-decoded|scan-labeled).webp',
       ].map((source) => ({

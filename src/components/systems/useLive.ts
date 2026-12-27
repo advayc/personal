@@ -28,13 +28,10 @@ export function useLive(
       if (visible && enabled && !reduced.matches)
         raf = requestAnimationFrame(tick);
     };
-    const obs = new IntersectionObserver(
-      (entries) => {
-        visible = entries[entries.length - 1].isIntersecting;
-        sync();
-      },
-      { rootMargin: "80px" },
-    );
+    const obs = new IntersectionObserver((entries) => {
+      visible = entries[entries.length - 1].isIntersecting;
+      sync();
+    });
     obs.observe(el);
     reduced.addEventListener("change", sync);
     return () => {
@@ -58,23 +55,28 @@ export function useReducedMotion() {
   return reduced;
 }
 
-export function useVisibleInstrument() {
+export function useVisibleInstrument(targetSelector?: string, rootMargin = "0px") {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (!ref.current) return;
-    let inView = false;
-    const sync = () => setVisible(inView && !document.hidden);
+    const targets = targetSelector ? ref.current.querySelectorAll(targetSelector) : [ref.current];
+    // Observer callbacks only report targets whose intersection changed.
+    const inView = new Set<Element>();
+    const sync = () => setVisible(inView.size > 0 && !document.hidden);
     const observer = new IntersectionObserver((entries) => {
-      inView = entries[entries.length - 1].isIntersecting;
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) inView.add(target);
+        else inView.delete(target);
+      }
       sync();
-    });
-    observer.observe(ref.current);
+    }, { rootMargin });
+    targets.forEach((target) => observer.observe(target));
     document.addEventListener("visibilitychange", sync);
     return () => {
       observer.disconnect();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, []);
+  }, [targetSelector, rootMargin]);
   return { ref, visible };
 }

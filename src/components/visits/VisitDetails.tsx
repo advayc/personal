@@ -1,6 +1,6 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { FiArrowRight, FiCheck, FiCopy } from "react-icons/fi";
 import type { RecentVisit } from "@/lib/visits/dashboard";
 import { filterHref } from "@/lib/visits/filters";
@@ -11,30 +11,44 @@ import { reportedApp, SOURCE_EVIDENCE_LABELS, sourceOf } from "@/lib/visits/sour
 import styles from "@/styles/visits.module.css";
 
 const ZONE = "America/Toronto";
+const LOCAL_ESTIMATE_TTL_MS = 30_000;
 const countries = new Intl.DisplayNames(["en-CA"], { type: "region" });
 const VisitLocationMap = dynamic(() => import("@/components/maps/VisitLocationMap"), {
   loading: () => <p className={styles.quiet}>Loading map…</p>,
 });
-function AddressLookup({ visit }: { visit: RecentVisit }) {
+
+type LocalChecks = { saved?: { estimate: IpLocation; savedAt: number } };
+
+function AddressLookup({ visit, checks }: { visit: RecentVisit; checks: MutableRefObject<LocalChecks> }) {
   const [result, setResult] = useState<IpLookupResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [local, setLocal] = useState<IpLocation | null | undefined>(visit.localEstimate ?? undefined);
+  const [local, setLocal] = useState<IpLocation | null | undefined>(() => {
+    const { saved } = checks.current;
+    if (visit.localEstimate || !saved) return visit.localEstimate ?? undefined;
+    const age = Date.now() - saved.savedAt;
+    return age >= 0 && age < LOCAL_ESTIMATE_TTL_MS ? saved.estimate : undefined;
+  });
   const [localFailed, setLocalFailed] = useState(false);
   const { id, at } = visit;
 
   useEffect(() => {
-    if (visit.localEstimate) return;
+    if (local !== undefined) return;
+    const current = checks.current;
+    current.saved = undefined;
     const controller = new AbortController();
+    const signal = AbortSignal.any?.([controller.signal, AbortSignal.timeout(12_000)]) ?? controller.signal;
     void fetch(LOOKUP_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, at, mode: "local" }),
-      signal: AbortSignal.any?.([controller.signal, AbortSignal.timeout(12_000)]) ?? controller.signal,
+      signal,
     }).then(async (response) => {
       if (!response.ok) throw new Error("City lookup unavailable");
-      const data = await response.json();
-      if (!controller.signal.aborted) setLocal(data?.localEstimate ?? null);
+      const estimate: IpLocation | null = (await response.json())?.localEstimate ?? null;
+      if (signal.aborted) throw new Error("City lookup aborted");
+      if (estimate?.source === "dbip" && checks.current === current) current.saved = { estimate, savedAt: Date.now() };
+      setLocal(estimate);
     }).catch(() => {
       if (!controller.signal.aborted) {
         setLocal(null);
@@ -42,7 +56,7 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
       }
     });
     return () => controller.abort();
-  }, [id, at, visit.localEstimate]);
+  }, [id, at, local, checks]);
 
   async function checkAddress() {
     setPending(true);
@@ -54,12 +68,12 @@ function AddressLookup({ visit }: { visit: RecentVisit }) {
         body: JSON.stringify({ id, at, mode: "live" }),
         signal: AbortSignal.timeout(12_000),
       });
-      if (response.status === 401) {
-        setError("Your session expired. Sign in again to look up this address.");
-        return;
-      }
-      if (response.status === 404) {
-        setError("This visit is no longer in the log.");
+      if (response.status === 401 || response.status === 404) {
+        // Invalidate both a saved estimate and any local check still in flight.
+        checks.current = {};
+        setError(response.status === 401
+          ? "Your session expired. Sign in again to look up this address."
+          : "This visit is no longer in the log.");
         return;
       }
       if (!response.ok) throw new Error("Lookup failed");
@@ -184,7 +198,9 @@ function Journey({ visit }: { visit: RecentVisit }) {
   );
 }
 
-export default function VisitDetails({ visit }: { visit: RecentVisit }) {
+export default function VisitDetails({ visit, open }: { visit: RecentVisit; open: boolean }) {
+  const checks = useRef<LocalChecks>({});
+  if (!open) return null;
   const { entry, ip, network, asn, address, proxyFlags } = visit;
   const evidence = sourceOf(visit);
   const referrer = visit.referrer ? visit.referrer + (visit.referrerPath ?? "") : null;
@@ -247,7 +263,7 @@ export default function VisitDetails({ visit }: { visit: RecentVisit }) {
           {visit.privateRelay && <p className={styles.notice}>This IP appears in Apple’s relay list. The network and location describe the relay exit.</p>}
           {network && <p className={styles.quiet}>The operator carries the connection. Shared addresses can serve many people and don’t establish employment.</p>}
           {ip && !visit.publicIp && <p className={styles.quiet}>Private or reserved address. Public lookup is disabled.</p>}
-          {ip && visit.publicIp && <AddressLookup key={`${visit.id}-${visit.at}`} visit={visit} />}
+          {ip && visit.publicIp && <AddressLookup visit={visit} checks={checks} />}
         </section>
       </div>
     </div>

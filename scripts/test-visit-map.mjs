@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import test from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { coverageSource, writeDetailTiles } from "./visit-map-tiles.mjs";
-import { atlasKey, cityLabels, loadAtlas } from "../src/components/maps/atlas.ts";
+import { atlasKey, cityLabels, cityPriorities, loadAtlas } from "../src/components/maps/atlas.ts";
 import {
   COUNTRY_SCALE, EXTENT, GRID, MAX_SCALE, centeredView, clusterPoints, countryView, distanceKm, estimateBounds,
   fitPoints, limitView, project, radiusPath, screenPoint, streetTiles, visibleTiles, zoom,
@@ -285,4 +285,59 @@ test("a city label moves around a pin, skips collisions and ignores off-screen n
     [{ x: 265, y: 150, radius: 22 }], false, ["Kingston"], 0);
   assert.deepEqual(labels.map((label) => label.name), ["Kingston", "Bath"]);
   assert.ok(Math.hypot(labels[0].dx, labels[0].dy) > 22);
+});
+
+test("wrapped copies share name matches but recompute priority and preserve ties on every pan", () => {
+  const cities = [
+    ["A", 66, 82, 60], ["Été", 110, 153, 12], ["B", 98, 226, 60], ["Ete", 92, 286, 12],
+    ["Other", 110, 153, 61], ["Top", 92, 286, 63],
+  ].map(([name, x, y, rank]) => [name, x * 32, y * 32, rank]);
+  const west = { x: 0, y: 0, side: 512, data: { cities } };
+  const east = { ...west, x: 512 };
+  const preferred = cityPriorities(["eTE"]);
+  const layout = (points, tiles = [west, east]) => cityLabels(tiles, { width: 768, height: 380 },
+    points.map(([x, y]) => ({ x, y, radius: 14 })), true, preferred, 0).map(({ name, x }) => [name, x]);
+  const tied = [["A", 66], ["B", 98], ["A", 578], ["B", 610]];
+  assert.deepEqual(layout([], [west, { ...east, data: {} }]), [["Top", 92], ["Other", 110], ...tied.slice(0, 2)]);
+  assert.deepEqual(layout([[110, 153], [92, 286], [622, 153], [604, 286]]),
+    [["Été", 110], ["Ete", 92], ["Été", 622], ["Ete", 604], ...tied]);
+  // Exactly 48 px away no longer qualifies. The second copy still gets a boost.
+  assert.deepEqual(layout([[158, 153], [604, 286]]), [["Ete", 604], ["Top", 92], ["Other", 110], ["Other", 622], ...tied]);
+  assert.deepEqual(layout([]), [["Top", 92], ["Top", 604], ["Other", 110], ["Other", 622], ...tied]);
+});
+
+test("a preferred name adds exactly 100 to each matching row and resets on tile or pin replacement", () => {
+  const cities = [
+    ["First", 44, 120, 110], ["A", 155, 120, 10], ["Middle", 232, 120, 110],
+    ["A", 340, 120, 10], ["Last", 441, 120, 110],
+  ];
+  const pins = [155, 340].map((x) => ({ x, y: 120, radius: 14 }));
+  const priority = cityPriorities(["A"]);
+  const order = (names, rows = cities) => cityLabels([{ id: 23, x: 0, y: 0, side: EXTENT, data: { cities: rows } }],
+    size, pins, false, names, 0).map(({ x }) => x);
+  assert.deepEqual(order(priority), [44, 155, 232, 340, 441]);
+  assert.deepEqual(order(cityPriorities(["Z"])), [44, 232, 441, 155, 340]);
+  assert.deepEqual(order(priority, cities.map(([name, ...rest]) => [name === "A" ? "Z" : name, ...rest])),
+    [44, 232, 441, 155, 340]);
+});
+
+test("labels and dots collide across cell boundaries and respect the first overlapping marker", () => {
+  const cities = [
+    ["Wide city name", 24, 95, 72], ["Under", 126, 106, 71], ["Pin", 191, 145, 68],
+    ["Cross", 240, 145, 62], ["Move", 278, 147, 56], ["L", 405, 95, 54], ["D", 414, 95, 53],
+    ["T", 395, 85, 51], ["U", 318, 235, 45], ["V", 478, 235, 44], ["Control", 18, 362, 20],
+  ];
+  const tile = { x: 0, y: 0, side: EXTENT, data: { cities } };
+  const markers = [
+    { x: 182, y: 148, radius: 21 }, { x: 192, y: 150, radius: 14 },
+    ...[318, 478].flatMap((x) => [-21, 21].map((dx) => ({ x: x + dx, y: 235, radius: 10 }))),
+    { x: 478, y: 212, radius: 8 },
+  ];
+  const layout = (pins) => cityLabels([tile], { width: 620, height: 380 }, pins, false, [], 0)
+    .map(({ name, dx, dy, anchor }) => [name, dx, dy, anchor]);
+  assert.deepEqual(layout(markers), [
+    ["Wide city name", 7, 0, "start"], ["Pin", 18, 0, "start"], ["Move", 7, 0, "start"],
+    ["L", 7, 0, "start"], ["T", -7, 0, "end"], ["U", 0, -13, "middle"], ["V", 0, 13, "middle"],
+  ]);
+  assert.deepEqual(layout(markers.toReversed())[1], ["Pin", 21, 0, "start"]);
 });

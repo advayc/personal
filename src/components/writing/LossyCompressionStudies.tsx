@@ -490,8 +490,13 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
     const canvas = canvasRef.current;
     if (!canvas || !spectrum) return;
     // A new label or spectrum starts a fresh effect. Assigning canvas.width clears the bitmap.
-    let lastPaint = "";
-    const draw = () => {
+    let lastPaint: { density: number; appearance: string } | undefined;
+    const nearViewport = () => {
+      const { top, bottom } = canvas.getBoundingClientRect();
+      return bottom >= -500 && top <= window.innerHeight + 500;
+    };
+    const onScroll = () => { if (nearViewport()) draw(); };
+    const draw = (fromWindowResize = false) => {
       const width = 880;
       const height = 520;
       const density = Math.max(0.35, canvas.clientWidth / width);
@@ -500,8 +505,16 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
       const muted = style.getPropertyValue("--muted").trim() || "#aaa6a2";
       const line = style.getPropertyValue("--line").trim() || "#383735";
       const stops = spectrogramStops.map((name) => style.getPropertyValue(name));
-      const paint = JSON.stringify([density, pixelRatio, muted, line, stops]);
-      if (paint === lastPaint) return;
+      const appearance = JSON.stringify([pixelRatio, muted, line, stops]);
+      const widthChanged = lastPaint?.density !== density;
+      const appearanceChanged = lastPaint?.appearance !== appearance;
+      if (fromWindowResize && widthChanged && !appearanceChanged && !nearViewport()) {
+        // Let ResizeObserver paint the settled width unless the reader returns sooner.
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return;
+      }
+      window.removeEventListener("scroll", onScroll);
+      if (!widthChanged && !appearanceChanged) return;
 
       canvas.width = Math.round(width * density * pixelRatio);
       canvas.height = Math.round(height * density * pixelRatio);
@@ -576,7 +589,7 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
         context.fillText(String(db), barX + barWidth + 6, y + 3);
       }
       context.save(); context.translate(866, top + plotHeight / 2); context.rotate(-Math.PI / 2); context.font = font(17); context.textAlign = "center"; context.fillText("Level (dBFS)", 0, 0); context.restore();
-      lastPaint = paint;
+      lastPaint = { density, appearance };
     };
     // Moving displays can change resolution without changing the viewport.
     let resolution: MediaQueryList;
@@ -586,25 +599,27 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
       draw();
     };
     watchResolution();
-    // The font picker animates the article width. Repaint once it settles.
+    // Coalesce resize notifications as the article width settles.
     let resizeTimer: number;
     const resize = new ResizeObserver(() => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(draw, 100);
     });
     resize.observe(canvas);
-    const theme = new MutationObserver(draw);
+    const theme = new MutationObserver(() => draw());
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-background"] });
-    const restore = () => { lastPaint = ""; draw(); };
+    const restore = () => { lastPaint = undefined; draw(); };
     canvas.addEventListener("contextrestored", restore);
-    window.addEventListener("resize", draw);
+    const onResize = () => draw(true);
+    window.addEventListener("resize", onResize);
     return () => {
       resolution.removeEventListener("change", watchResolution);
       resize.disconnect();
       window.clearTimeout(resizeTimer);
       theme.disconnect();
       canvas.removeEventListener("contextrestored", restore);
-      window.removeEventListener("resize", draw);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll);
     };
   }, [label, spectrum]);
   if (!spectrum) return <div className="audio-spectrogram-loading" role="status">Loading source spectrogram…</div>;

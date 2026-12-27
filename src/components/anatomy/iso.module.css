@@ -61,6 +61,11 @@
 .watch-study > svg,.gearbox-study > svg { overflow:hidden; }
 .mechanism-zoom { transform-origin:300px 210px; transform:scale(var(--detail-zoom,1)); transition:transform 500ms cubic-bezier(.22,.8,.25,1); }
 @media(prefers-reduced-motion:reduce){.mechanism-zoom { transition:none; }}
+/* The simulation supplies each frame's transform and hairspring path. Only ease theme colors. */
+.watch-study :is(
+  [data-watch-gear], [data-watch-pallet], [data-watch-balance], [data-watch-hairspring],
+  [data-watch-chrono], [data-watch-second], [data-watch-minute]
+) { transition-property:fill,stroke,color; }
 [data-watch-column] { transition:transform 240ms ease; }
 @media(prefers-reduced-motion:reduce){[data-watch-column] { transition:none; }}
 
@@ -91,6 +96,10 @@
 .pid-response-line { fill:none; stroke:#74d7bd; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
 .pid-chart-head { fill:#ffc56e; stroke:var(--paper); stroke-width:2; }
 .pid-chart text,.kalman-chart text { fill:var(--muted); font-size:10px; font-family:inherit; }
+/* Keep plot geometry on the current sample while theme colors transition. */
+.pid-chart-head,.pid-response-line,.pid-target-line,
+.kalman-observation-dot,.kalman-current-estimate,
+.kalman-actual-line,.kalman-estimate-line,.kalman-uncertainty-band { transition-property:color,fill,stroke; }
 .pid-controls,.kalman-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:12px 18px; }
 .pid-controls label,.kalman-controls label { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:10px; }
 .pid-controls input,.kalman-controls input { width:82px; accent-color:#6edbc2; }

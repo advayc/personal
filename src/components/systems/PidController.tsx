@@ -31,7 +31,8 @@ export function PidController() {
   const [running, setRunning] = useState(true);
   const [time, setTime] = useState(0);
   const reduced = useReducedMotion();
-  const { ref, visible } = useVisibleInstrument();
+  // Allow for strokes just outside the SVG bounds as the diagram scrolls into view.
+  const { ref, visible } = useVisibleInstrument("[data-pid-live]", "8px");
   useEffect(() => {
     if (!running || reduced || !visible) return;
     const timer = window.setInterval(() => setTime((value) => value + 0.04), 40);
@@ -76,7 +77,8 @@ export function PidController() {
         <g className="pid-motor">
           <ellipse cx="558" cy="187" rx="47" ry="26" />
           <path d="M511 187v41c0 14 21 25 47 25s47-11 47-25v-41" />
-          <ellipse cx="558" cy="187" rx="47" ry="26" />
+          {/* Observe the fixed face since the group's bounds can shift as the rotor turns. */}
+          <ellipse data-pid-live="" cx="558" cy="187" rx="47" ry="26" />
           <g transform={"rotate(" + rotorAngle.toFixed(1) + " 558 187)"}>
             <path d="M558 169v36M540 187h36M545 174l26 26M571 174l-26 26" />
             <circle cx="558" cy="187" r="8" />
@@ -92,7 +94,7 @@ export function PidController() {
         <text x="455" y="211" className="pid-wire-label">control effort</text>
         <text x="322" y="270" className="pid-wire-label">measured position returns to the controller</text>
       </svg>
-      <svg className="pid-chart" viewBox="0 0 760 220" role="img" aria-label="Live position response against the target line">
+      <svg className="pid-chart" data-pid-live="" viewBox="0 0 760 220" role="img" aria-label="Live position response against the target line">
         <path className="pid-grid" d="M48 36H708M48 80H708M48 124H708M48 168H708M48 36V169" />
         <path className="pid-target-line" d={"M48 " + plotY(target) + "H708"} />
         <path className="pid-response-line" d={path} />
@@ -108,7 +110,7 @@ export function PidController() {
         <button onClick={() => setRunning((value) => !value)}>{running ? "pause" : "run"}</button>
         <button onClick={() => setTime(0)}>restart</button>
       </div>
-      <output className="pid-readout">current position {sample.y.toFixed(2)} · error {(target - sample.y).toFixed(2)} · control effort {scale(Math.min(1, Math.abs(target - sample.y) * kp))}%</output>
+      <output className="pid-readout" data-pid-live="">current position {sample.y.toFixed(2)} · error {(target - sample.y).toFixed(2)} · control effort {scale(Math.min(1, Math.abs(target - sample.y) * kp))}%</output>
       <p className="mechanism-note">A small second-order motor model for exploring the three terms; the response is illustrative, not a tuned real plant.</p>
     </div>
   );
