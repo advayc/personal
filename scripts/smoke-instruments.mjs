@@ -14,10 +14,78 @@ async function stationary(instrument) {
   assert.equal(writes, 0, "stationary instrument should not mutate the DOM");
 }
 
+async function checkPid(page) {
+  const pid = page.locator(".pid-study");
+  const head = pid.locator(".pid-chart-head");
+  // Allow visibility and media changes to reach the effect before sampling.
+  const settle = () => page.evaluate(() => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const advancing = async () => {
+    const start = await head.getAttribute("cx");
+    await page.waitForFunction(
+      x => document.querySelector(".pid-chart-head").getAttribute("cx") !== x,
+      start, { timeout: 3000 },
+    );
+  };
+  const show = async (selector, block, expected) => {
+    await page.locator(selector).evaluate((el, block) => el.scrollIntoView({ block, behavior: "instant" }), block);
+    await settle();
+    const visible = await pid.evaluate(el => ["study", "motor", "chart", "readout"].filter(part => {
+      const node = part === "study" ? el : el.querySelector(".pid-" + part);
+      const { top, bottom } = node.getBoundingClientRect();
+      return bottom > 0 && top < innerHeight;
+    }));
+    assert.deepEqual(visible, ["study", ...expected], selector);
+    if (expected.length) await advancing();
+    else await stationary(pid);
+  };
+  const motorEdge = async gap => {
+    await pid.locator(".pid-motor").evaluate((el, gap) => window.scrollBy({
+      top: el.getBoundingClientRect().top - innerHeight - gap, behavior: "instant",
+    }), gap);
+    await settle();
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show("#planetary", "start", []);
+  await show(".pid-study", "center", ["motor", "chart", "readout"]);
+  // The chart and readout leave together while the motor stays in view.
+  await show(".pid-motor", "end", ["motor"]);
+  // Just inside and outside the stroke allowance, independently of rotor angle.
+  await motorEdge(4);
+  await advancing();
+  await motorEdge(12);
+  await stationary(pid);
+  await show("#planetary", "start", []);
+  await show(".pid-readout", "start", ["readout"]);
+  await page.setViewportSize({ width: 1440, height: 200 });
+  await show(".pid-chart", "center", ["chart"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await settle();
+  await stationary(pid);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await advancing();
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settle();
+  await stationary(pid);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await advancing();
+}
+
 export async function checkInstruments(browser, url) {
   const { origin, hostname } = new URL(url);
   assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-  const page = await browser.newPage({ serviceWorkers: "block" });
+  const page = await browser.newPage({
+    serviceWorkers: "block", extraHTTPHeaders: { DNT: "1" }, reducedMotion: "no-preference",
+  });
   await page.route("**/*", route => {
     const target = new URL(route.request().url());
     if (target.origin !== origin) return route.abort();
@@ -88,6 +156,7 @@ export async function checkInstruments(browser, url) {
   await click(gear, "pause");
   await rpm.press("End");
   await stationary(gear);
+  await checkPid(page);
   await page.close();
 }
 
