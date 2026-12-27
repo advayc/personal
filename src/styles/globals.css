@@ -272,6 +272,7 @@ html[data-background="gray"], html[data-background="black"] { color-scheme: dark
   .page-intro > p { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  body, .portfolio, .command-dialog { transition: none !important; }
   .portfolio *, .command-dialog * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 .footer-meta { display: flex; align-items: center; gap: 18px; }
