@@ -261,6 +261,9 @@ function Search({ filters }: { filters: Filters }) {
 
 function VisitRow({ visit }: { visit: RecentVisit }) {
   const [open, setOpen] = useState(false);
+  // A fresh server snapshot can contain the same visit, even while the row is open.
+  const [snapshot, setSnapshot] = useState({ visit, revision: 0 });
+  if (snapshot.visit !== visit) setSnapshot({ visit, revision: snapshot.revision + 1 });
   const context = [visit.organization, visit.ref && visit.ref !== visit.organization && `ref=${visit.ref}`].filter(Boolean).join(" · ");
   return (
     <li>
@@ -285,7 +288,7 @@ function VisitRow({ visit }: { visit: RecentVisit }) {
           </span>
           <FiChevronDown className={styles.chevron} aria-hidden="true" />
         </summary>
-        {open && <VisitDetails visit={visit} />}
+        <VisitDetails key={`${snapshot.revision}-${visit.id}-${visit.at}-${visit.ip}-${visit.address}`} visit={visit} open={open} />
       </details>
     </li>
   );
