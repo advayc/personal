@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="640" viewBox="0 0 1080 640" role="img" aria-labelledby="title desc">
+<title id="title">Control loop: language to motion</title>
+<desc id="desc">An instruction and RGB image feed the VLA and guarded planner, then select the default gait or opt-in ONNX PPO controller. Both provide joint targets to MuJoCo WebAssembly physics; observations and live joint feedback close the loop.</desc>
+<rect width="1080" height="640" fill="#fdfdfc"/>
+<text x="40" y="43.6" fill="#b42e10" font-family="Helvetica, Arial, sans-serif" font-size="24" text-anchor="start">
+<tspan x="40" dy="0">01 /  LANGUAGE TO MOTION</tspan>
+</text>
+<rect x="45" y="76" width="274" height="115" rx="12" fill="#f3f5f6" stroke="#c8d0d6" stroke-width="2"/>
+<text x="60" y="112.7" fill="#1c232a" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="60" dy="0">1. Input</tspan>
+</text>
+<text x="60" y="143.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="60" dy="0">Natural language</tspan>
+<tspan x="60" dy="23.94">96 × 96 RGB camera</tspan>
+</text>
+<rect x="397" y="76" width="270" height="115" rx="12" fill="#f3f5f6" stroke="#c8d0d6" stroke-width="2"/>
+<text x="412" y="112.7" fill="#1c232a" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="412" dy="0">2. VLA + planner</tspan>
+</text>
+<text x="412" y="143.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="412" dy="0">Skill and target</tspan>
+<tspan x="412" dy="23.94">Route / boundary checks</tspan>
+</text>
+<rect x="745" y="76" width="290" height="115" rx="12" fill="#f3f5f6" stroke="#c8d0d6" stroke-width="2"/>
+<text x="760" y="112.7" fill="#1c232a" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="760" dy="0">3. Choose controller</tspan>
+</text>
+<text x="760" y="143.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="760" dy="0">Compatible robot, skill</tspan>
+<tspan x="760" dy="23.94">and starting envelope</tspan>
+</text>
+<polyline points="319,134 397,134" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M388.22 138.79 L397 134 L388.22 129.21" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="667,134 745,134" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M736.22 138.79 L745 134 L736.22 129.21" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="890,191 890,233 264,233 264,282" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M259.21 273.22 L264 282 L268.79 273.22" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="890,233 816,233 816,282" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M811.21 273.22 L816 282 L820.79 273.22" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="495.0" y="258.2" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="18" text-anchor="middle">
+<tspan x="495.0" dy="0">Qualified and explicitly enabled?</tspan>
+</text>
+<rect x="104" y="282" width="320" height="114" rx="12" fill="#ebf3fa" stroke="#9eb6cf" stroke-width="2"/>
+<text x="119" y="318.7" fill="#315b85" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="119" dy="0">Default: gait / IK</tspan>
+</text>
+<text x="119" y="349.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="119" dy="0">Existing fitted movements</tspan>
+<tspan x="119" dy="23.94">and inverse kinematics</tspan>
+</text>
+<rect x="656" y="282" width="320" height="114" rx="12" fill="#fff2ec" stroke="#ddad9d" stroke-width="2"/>
+<text x="671" y="318.7" fill="#b42e10" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="671" dy="0">Opt-in: ONNX PPO</tspan>
+</text>
+<text x="671" y="349.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="671" dy="0">Live state → continuous</tspan>
+<tspan x="671" dy="23.94">bounded joint targets</tspan>
+</text>
+<polyline points="264,396 264,444 474,444 474,477" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M469.21 468.22 L474 477 L478.79 468.22" fill="none" stroke="#52606c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="816,396 816,444 606,444 606,477" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M601.21 468.22 L606 477 L610.79 468.22" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="363" y="477" width="354" height="114" rx="12" fill="#eaf7f1" stroke="#a5cbbb" stroke-width="2"/>
+<text x="378" y="513.7" fill="#17644a" font-family="Helvetica, Arial, sans-serif" font-size="23" text-anchor="start">
+<tspan x="378" dy="0">4. MuJoCo physics</tspan>
+</text>
+<text x="378" y="544.1" fill="#52606c" font-family="Helvetica, Arial, sans-serif" font-size="19" text-anchor="start">
+<tspan x="378" dy="0">WASM: motors, contacts, gravity</tspan>
+<tspan x="378" dy="23.94">Actual simulated motion</tspan>
+</text>
+<polyline points="363,537 24,537 24,164 45,164" fill="none" stroke="#315b85" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<path d="M36.22 168.79 L45 164 L36.22 159.21" fill="none" stroke="#315b85" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="717,537 1048,537 1048,348 976,348" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<path d="M984.78 343.21 L976 348 L984.78 352.79" fill="none" stroke="#b42e10" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="45" y="566.2" fill="#315b85" font-family="Helvetica, Arial, sans-serif" font-size="18" text-anchor="start">
+<tspan x="45" dy="0">Next camera frame</tspan>
+</text>
+<text x="752" y="566.2" fill="#b42e10" font-family="Helvetica, Arial, sans-serif" font-size="18" text-anchor="start">
+<tspan x="752" dy="0">Live joint and base state</tspan>
+</text>
+</svg>
