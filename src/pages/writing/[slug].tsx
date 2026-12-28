@@ -1,3 +1,4 @@
+import robot from "@/components/writing/robot/robot.module.css";
 import styles from "@/components/writing/writing.module.css";
 import "katex/dist/katex.min.css";
 import type { GetStaticPaths, GetStaticProps } from "next";
@@ -16,8 +17,9 @@ type Props = { slug: string; article: WritingDocument };
 export default function WritingArticle({ slug, article }: Props) {
   const entry = getWriting(slug);
   if (!entry) return null;
+  const className = slug === "robot" ? styles.page + " " + robot.article : styles.page;
   return (
-    <SiteLayout wide mainClassName={styles.page} title={entry.title} description={entry.summary || entry.title}>
+    <SiteLayout wide mainClassName={className} title={entry.title} description={entry.summary || entry.title}>
       <div className="writing-tools">
         <Link className="back-link" href="/writing">
           <FiArrowLeft aria-hidden="true" /> all writing

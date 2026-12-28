@@ -1,86 +1,109 @@
 .showcase {
-  margin: 2rem 0;
-  scroll-margin-top: 1.5rem;
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(32px, 5vw, 74px);
+  scroll-margin-top: 25px;
 }
-
 .picker {
   display: flex;
-  flex-wrap: wrap;
-  gap: .25rem;
-  margin-top: .85rem;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: -7px;
 }
-
 .picker button {
-  background: transparent;
-  border: 0;
-  border-radius: .35rem;
-  padding: .62rem .85rem;
-  font: inherit;
-  font-size: .92rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 0;
+  text-align: left;
   color: var(--muted);
-  cursor: pointer;
+  font-size: 14px;
 }
-
-.picker button:hover {
-  background: var(--wash);
-  color: var(--ink);
+.picker span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
-
-.picker button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+.picker button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--accent);
 }
-
+.picker button[data-group-start] {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 16px;
+}
+.mobilePicker {
+  display: none;
+}
+.showcase figure {
+  margin: 0;
+}
 .showcase video {
   display: block;
   width: 100%;
+  aspect-ratio: 16/9;
   height: auto;
   background: var(--wash);
-  border-radius: .5rem;
+  border-radius: 0.5rem;
 }
-
 .showcase figcaption {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: .5rem 1rem;
-  margin-top: .8rem;
-  font-size: .92rem;
-  line-height: 1.5;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.55;
 }
-
-.showcase small {
-  margin-left: .3em;
+.showcase p {
   color: var(--muted);
-  white-space: nowrap;
+  margin: 0;
 }
-
+.showcase figcaption div {
+  display: flex;
+  gap: 22px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
 .showcase a {
   display: inline-flex;
   align-items: center;
-  gap: .2em;
-  white-space: nowrap;
+  gap: 5px;
+  font-size: 13px;
   text-decoration: underline;
-  text-underline-offset: .2em;
+  text-decoration-color: var(--line);
 }
-
-@media (max-width: 660px) {
+@media (max-width: 900px) {
+  .showcase {
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 26px;
+  }
   .picker {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
   }
-
   .picker button {
-    padding-inline: .2rem;
-    min-height: 44px;
-    font-size: .85rem;
+    font-size: 13px;
+    padding-block: 5px;
   }
-
-  .picker button:first-child {
-    grid-column: 1 / -1;
+}
+@media (max-width: 700px) {
+  .showcase {
+    display: block;
   }
-
-  .showcase figcaption {
-    flex-direction: column;
+  .picker {
+    display: none;
+  }
+  .mobilePicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .mobilePicker select {
+    padding: 10px 0 10px 6px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
   }
 }

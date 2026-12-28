@@ -1,59 +1,182 @@
-import { useState } from "react";
-import { FiArrowUpRight } from "react-icons/fi";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import styles from "./RobotShowcase.module.css";
 
-const clips = [
-  { id: "demo", label: "Demo", caption: "From the first attempts to a full rally and 3-on-3.", speed: "40 s", path: "/arena" },
-  { id: "basketball", label: "Basketball", caption: "Two passes set up a three. Then watch a rebound, a bank layup and a dunk.", speed: "½× replays", path: "/arena" },
-  { id: "badminton", label: "Badminton", caption: "A low backhand serve, ten shots and two jump smashes.", speed: "¼× and ½× replays", path: "/arena/badminton-return" },
-  { id: "biped", label: "Biped", caption: "“Walk forward three steps while waving with your left hand, then give me a high five.”", speed: "1×" },
-  { id: "quad", label: "Quadruped", caption: "“Walk a square with 10 cm sides, then bow.”", speed: "1.25×" },
-  { id: "spot", label: "Spot", caption: "“Inspect the nearest marker, then offer your right paw.”", speed: "1×" },
-  { id: "arms", label: "Twin arms", caption: "“Swap the red and blue cubes, then park both arms.”", speed: "1.5×" },
+type Recording = {
+  id: string;
+  label: string;
+  duration: string;
+  caption: string;
+  arena?: string;
+  chapter?: string;
+};
+
+const sports: Recording[] = [
+  {
+    id: "basketball",
+    label: "Basketball",
+    duration: "0:21",
+    caption: "Two passes set up a three, followed by a rebound, a bank layup and a dunk.",
+    arena: "/arena",
+    chapter: "1-basketball",
+  },
+  {
+    id: "badminton",
+    label: "Badminton",
+    duration: "0:18",
+    caption: "A low backhand serve, ten shots and two jump smashes.",
+    arena: "/arena/badminton-return",
+    chapter: "2-badminton",
+  },
+  {
+    id: "table-tennis",
+    label: "Table tennis",
+    duration: "0:09",
+    caption: "A 13-stroke rally with forehand and backhand drives, at ¾ speed.",
+    arena: "/arena/table-tennis",
+    chapter: "3-table-tennis",
+  },
+  {
+    id: "volleyball",
+    label: "Volleyball",
+    duration: "0:12",
+    caption: "Blue receives the serve, sets and spikes. The replay follows the ball at ¼ speed.",
+    arena: "/arena/volleyball",
+    chapter: "4-volleyball",
+  },
+  {
+    id: "penalties",
+    label: "Penalties",
+    duration: "0:10",
+    caption: "Two penalty kicks at half speed. The keeper saves the first and concedes the second.",
+    arena: "/arena/penalties",
+    chapter: "5-penalties",
+  },
+  {
+    id: "dodgeball",
+    label: "Dodgeball",
+    duration: "0:11",
+    caption: "Coral dodges a low throw. Blue catches the return and throws overhand.",
+    arena: "/arena/dodgeball",
+    chapter: "6-dodgeball",
+  },
 ];
 
+const robots: Recording[] = [
+  {
+    id: "biped",
+    label: "Biped",
+    duration: "0:07",
+    caption: "“Walk forward three steps while waving with your left hand, then give me a high five.”",
+  },
+  {
+    id: "quad",
+    label: "Quadruped",
+    duration: "0:13",
+    caption: "“Walk a square with 10 cm sides, then bow.”",
+  },
+  {
+    id: "spot",
+    label: "Spot",
+    duration: "0:13",
+    caption: "“Inspect the nearest marker, then offer your right paw.”",
+  },
+  {
+    id: "arms",
+    label: "Twin arms",
+    duration: "0:17",
+    caption: "“Swap the red and blue cubes, then park both arms.”",
+  },
+];
+
+const overview: Recording = {
+  id: "demo",
+  label: "Full demo",
+  duration: "0:40",
+  caption: "From the first attempts to a full rally and 3-on-3.",
+  arena: "/arena",
+};
+const recordings = [...sports, ...robots, overview];
+
 export default function RobotShowcase() {
-  const [clip, setClip] = useState(clips[0]);
+  const video = useRef<HTMLVideoElement>(null);
+  const [clip, setClip] = useState(sports[0]);
   const [play, setPlay] = useState(false);
   const media = `/projects/robot/${clip.id}`;
+  const chapter = clip.chapter ?? "7-following-instructions";
+  function select(next: Recording) {
+    if (next === clip) {
+      const current = video.current;
+      if (current?.paused) void current.play().catch(() => {});
+      else current?.pause();
+      return;
+    }
+    setPlay(next !== overview && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setClip(next);
+  }
 
   return (
-    <figure id="demo" className={styles.showcase}>
-      <video
-        key={clip.id}
-        aria-label={`${clip.label} simulation, ${clip.speed}`}
-        src={`${media}.mp4`}
-        poster={`${media}.webp`}
-        controls
-        muted={clip.id !== "demo"}
-        preload="none"
-        playsInline
-        autoPlay={play}
-        width={1920}
-        height={1080}
-      />
-      <figcaption>
-        <span aria-live="polite">{clip.caption} <small>{clip.speed}</small></span>
-        <a href={`https://robots.advay.ca${clip.path ?? "/?robot=" + clip.id}`}>
-          {clip.id === "demo" ? "open arena" : `try ${clip.label}`} <FiArrowUpRight aria-hidden="true" />
-        </a>
-      </figcaption>
+    <div id="demo" className={styles.showcase}>
       <div role="group" aria-label="Choose a recording" className={styles.picker}>
-        {clips.map((item) => (
+        {recordings.map((item) => (
           <button
-            type="button"
             key={item.id}
+            data-group-start={item === robots[0] || item === overview || undefined}
+            type="button"
             aria-pressed={item === clip}
-            onClick={() => {
-              if (item === clip) return;
-              setPlay(item.id !== "demo" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-              setClip(item);
-            }}
+            onClick={() => select(item)}
           >
             {item.label}
+            <span>{item.duration}</span>
           </button>
         ))}
       </div>
-    </figure>
+      <label className={styles.mobilePicker}>
+        Recording
+        <select
+          value={clip.id}
+          onChange={(e) => select(recordings.find((item) => item.id === e.target.value)!)}
+        >
+          {recordings.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label} · {item.duration}
+            </option>
+          ))}
+        </select>
+      </label>
+      <figure>
+        <video
+          ref={video}
+          key={clip.id}
+          aria-label={clip.label + " simulation"}
+          src={media + ".mp4"}
+          poster={media + ".webp"}
+          controls
+          muted={clip !== overview}
+          preload="none"
+          playsInline
+          autoPlay={play}
+          width={1920}
+          height={1080}
+        />
+        <figcaption aria-live="polite">
+          <p>{clip.caption}</p>
+          <div>
+            <Link href={clip === overview ? "/writing/robot" : "/writing/robot#" + chapter}>
+              {clip.chapter
+                ? "training breakdown"
+                : clip === overview
+                  ? "read the article"
+                  : "how it works"}{" "}
+              <FiArrowRight aria-hidden />
+            </Link>
+            <a href={`https://robots.advay.ca${clip.arena ?? "/?robot=" + clip.id}`}>
+              {clip === overview ? "open arena" : "try " + clip.label} <FiArrowUpRight aria-hidden />
+            </a>
+          </div>
+        </figcaption>
+      </figure>
+    </div>
   );
 }

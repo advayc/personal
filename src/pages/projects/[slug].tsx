@@ -3,7 +3,7 @@ import ProjectImage from "@/components/ProjectImage";
 import ProjectVideo from "@/components/ProjectVideo";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { FiArrowDown, FiArrowLeft, FiArrowUpRight } from "react-icons/fi";
+import { FiArrowDown, FiArrowLeft, FiArrowRight, FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
@@ -29,6 +29,11 @@ export default function ProjectPage({ project }: { project: Project }) {
       </div>
       <p>{project.summary}</p>
       <div className="project-links">
+        {project.slug === "robot" && (
+          <Link href="/writing/robot" className="underline decoration-[var(--accent)]">
+            how I trained the robots <FiArrowRight aria-hidden="true" />
+          </Link>
+        )}
         {appProject && project.demo && (
           <a href="#demo">watch demo <FiArrowDown aria-hidden="true" /></a>
         )}
@@ -60,19 +65,12 @@ export default function ProjectPage({ project }: { project: Project }) {
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
         {project.demo && <ProjectVideo key={project.slug} project={project} priority={!appProject} />}
-        {project.slug === "robot" && <RobotShowcase />}
-        {project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
+        {project.slug === "robot" ? <RobotShowcase /> : project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
           <section className="project-description">
-            <h2>{project.slug === "robot" ? "how it works" : "about the project"}</h2>
+            <h2>about the project</h2>
             {project.description.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
-            {project.slug === "robot" && (
-              <figure className="project-demo">
-                <img src="/projects/robot/control-loop.svg" alt="Diagram showing how instructions and camera images become simulated robot movements" loading="lazy" style={{ width: "100%", height: "auto" }} />
-                <figcaption>From instructions and camera observations to robot movement and feedback.</figcaption>
-              </figure>
-            )}
             {project.slug === "ib-psychology" && <PsychologySession />}
             {project.stack && (
               <div className="built-with">

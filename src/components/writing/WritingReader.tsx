@@ -4,6 +4,7 @@ import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { Components } from "hast-util-to-jsx-runtime";
 import { FiChevronDown, FiExternalLink } from "react-icons/fi";
 import LossyCompressionStudies from "./LossyCompressionStudies";
+import RobotStudy from "./robot/RobotStudy";
 import ProjectImage from "@/components/ProjectImage";
 import type { Heading, WritingDocument } from "@/lib/compileWriting";
 
@@ -22,6 +23,9 @@ function MarkdownDirective({ children, ...props }: MarkdownDivProps) {
   const wrapWithAnchor = (content: ReactElement) => anchor ? (
     <div id={anchor} className="writing-anchor">{content}</div>
   ) : content;
+  if (directive === "robot") {
+    return wrapWithAnchor(<RobotStudy type={type}>{children}</RobotStudy>);
+  }
   if (directive === "interactive") {
     return wrapWithAnchor(<LossyCompressionStudies kind={type} />);
   }
@@ -143,6 +147,7 @@ function Contents({ headings }: { headings: Heading[] }) {
         <li key={heading.id} className={`writing-toc-level-${heading.level}`}>
           <a
             className={activeHeading === heading.id ? "is-active" : undefined}
+            aria-current={activeHeading === heading.id ? "location" : undefined}
             href={`#${heading.id}`}
             onClick={() => setOpen(false)}
           >
