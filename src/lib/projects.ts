@@ -39,9 +39,10 @@ export const projects: Project[] = [
     title: "Robot",
     summary: "Give four robots instructions in English, then watch humanoids play 3-on-3 basketball and badminton in the browser.",
     description: [
-      "I wanted to see how much of a command could transfer between robots. A biped and a quadruped can both walk to a red marker, but each needs its own way to turn, balance and stop.",
-      "A shared model identifies the skill and target. I built a planner that combines those skills into sequences and a controller for each body. MuJoCo simulates the motion and contact forces locally in the browser.",
-      "I trained smaller models to control shots. In the demo, the same three-pointer falls short, hits the rim, then drops through. In badminton, each robot reads the shuttle’s flight, moves to intercept it and recovers for the next return.",
+      "The shared vision–language–action model takes an English instruction, a 96 × 96 overhead image and the robot’s pose. A frozen MiniLM encoder converts the words into features. A smaller network with 149,450 trainable parameters predicts the skill, references, visual targets and steering. A planner turns longer requests into steps, and a controller moves the chosen body.",
+      "I trained the network with supervised examples. The data includes 18,554 labeled instructions, randomized synthetic images, steering targets from a geometric controller and 3,280 frames from eight simulated pick-and-place demonstrations. The language encoder stays fixed while the smaller network learns. Separate optimization tunes walking trajectories in MuJoCo.",
+      "At runtime, ONNX Runtime runs the models locally in the browser. MuJoCo simulates the robots and contacts, and Three.js draws the scene. The biped, quadruped, Spot and twin arms share the network but use controllers suited to their bodies.",
+      "Basketball and badminton use separate sports controllers. Simulated trials train shot and rebound models and a racket aiming model. The games combine their predictions with scripted movement and physics. The robots use assisted movement and fixed racket grips, and the film shows simulated results.",
     ],
     thumbnail: "/projects/robot/basketball.webp",
     thumbnailAlt: "A G1 robot finishing a dunk over the rim",
