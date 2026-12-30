@@ -1,6 +1,6 @@
-import { useId, type CSSProperties } from "react";
-const themes = ["black", "gray", "cream", "white"] as const;
-export type Background = (typeof themes)[number];
+import { useId } from "react";
+import { backgrounds, type Background } from "@/lib/theme";
+
 export default function ThemeSlider({
   value,
   onChange,
@@ -9,25 +9,24 @@ export default function ThemeSlider({
   onChange: (value: Background) => void;
 }) {
   const id = useId();
+  const index = backgrounds.findIndex(({ name }) => name === value);
+  const max = backgrounds.length - 1;
   return (
-    <div
-      className="theme-slider"
-      style={{ "--theme-step": themes.indexOf(value) } as CSSProperties}
-    >
+    <div className="theme-slider">
       <div className="theme-slider-label">
         <label htmlFor={id}>appearance</label>
         <span aria-hidden="true">{value}</span>
       </div>
       <div className="theme-slider-track">
         <span className="theme-slider-dots" aria-hidden="true">
-          {themes.map((theme) => (
-            <i key={theme} className={`theme-dot theme-dot-${theme}`} />
+          {backgrounds.map(({ name }) => (
+            <i key={name} className={`theme-dot theme-dot-${name}`} />
           ))}
         </span>
         <span className="theme-slider-rail" aria-hidden="true">
           <span
             className="theme-slider-thumb"
-            style={{ left: `${(themes.indexOf(value) * 100) / 3}%` }}
+            style={{ left: `${(index * 100) / max}%` }}
           />
         </span>
         <input
@@ -36,10 +35,10 @@ export default function ThemeSlider({
           aria-valuetext={value}
           type="range"
           min={0}
-          max={3}
+          max={max}
           step={1}
-          value={themes.indexOf(value)}
-          onChange={(event) => onChange(themes[Number(event.target.value)])}
+          value={index}
+          onChange={(event) => onChange(backgrounds[event.target.valueAsNumber].name)}
         />
       </div>
     </div>

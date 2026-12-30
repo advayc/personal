@@ -1,6 +1,7 @@
 // Run against a local production build with node scripts/smoke-instruments.mjs <origin>.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { mockSystemRequests } from "./browser-smoke.mjs";
 
 async function stationary(instrument) {
   const writes = await instrument.evaluate(async el => {
@@ -86,12 +87,7 @@ export async function checkInstruments(browser, url) {
   const page = await browser.newPage({
     serviceWorkers: "block", extraHTTPHeaders: { DNT: "1" }, reducedMotion: "no-preference",
   });
-  await page.route("**/*", route => {
-    const target = new URL(route.request().url());
-    if (target.origin !== origin) return route.abort();
-    if (target.pathname.startsWith("/api/")) return route.fulfill({ status: 204 });
-    return route.continue();
-  });
+  await mockSystemRequests(page, origin);
   await page.goto(origin + "/systems#chronograph");
   const watch = page.locator(".watch-study");
   const gear = page.locator(".gearbox-study");

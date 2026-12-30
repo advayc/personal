@@ -22,9 +22,8 @@ type Accent = [number, number, number];
 type Field = {
   width: number;
   height: number;
-  cell: number;
-  cols: number;
-  rows: number;
+  xs: number[];
+  ys: number[];
   photo: Uint8ClampedArray;
   ascii: Uint8ClampedArray;
   order: Float32Array;
@@ -50,7 +49,6 @@ function raster(img: HTMLImageElement, width: number, height: number, smooth: bo
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return new Uint8ClampedArray(width * height * 4);
-  ctx.clearRect(0, 0, width, height);
   const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight);
   const dw = img.naturalWidth * scale;
   const dh = img.naturalHeight * scale;
@@ -63,8 +61,13 @@ function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: 
   const width = Math.max(1, Math.round(cssWidth * dpr));
   const height = Math.max(1, Math.round(cssHeight * dpr));
   const cell = Math.max(3, Math.round(cssWidth / 34)) * dpr;
-  const cols = Math.ceil(width / cell);
-  const rows = Math.ceil(height / cell);
+  // Share rounded edges so adjacent cells cover each pixel once at fractional zoom.
+  const edges = (size: number) => Array.from({ length: Math.ceil(size / cell) + 1 },
+    (_, i) => Math.min(size, Math.round(i * cell)));
+  const xs = edges(width);
+  const ys = edges(height);
+  const cols = xs.length - 1;
+  const rows = ys.length - 1;
   const photoData = raster(photo, width, height, true);
   const asciiData = raster(ascii, width, height, false);
   const order = new Float32Array(cols * rows);
@@ -77,12 +80,10 @@ function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: 
       const bayer = BAYER[(cy % 8) * 8 + (cx % 8)] / 63;
       // Bottom resolves first. Bayer only roughens the front.
       order[index] = Math.min(0.999, 0.03 + (1 - ny) * 0.86 + bayer * 0.11);
-      const x0 = cx * cell;
-      const y0 = cy * cell;
       let ink = 0;
-      for (let y = y0; y < Math.min(height, y0 + cell) && !ink; y += 1) {
-        let p = (y * width + x0) * 4 + 3;
-        for (let x = x0; x < Math.min(width, x0 + cell); x += 1) {
+      for (let y = ys[cy]; y < ys[cy + 1] && !ink; y += 1) {
+        let p = (y * width + xs[cx]) * 4 + 3;
+        for (let x = xs[cx]; x < xs[cx + 1]; x += 1) {
           if (photoData[p] > 16 || asciiData[p] > 16) {
             ink = 1;
             break;
@@ -97,9 +98,8 @@ function buildField(photo: HTMLImageElement, ascii: HTMLImageElement, cssWidth: 
   return {
     width,
     height,
-    cell,
-    cols,
-    rows,
+    xs,
+    ys,
     photo: photoData,
     ascii: asciiData,
     order,
@@ -112,17 +112,15 @@ function cellMode(progress: number, threshold: number) {
 }
 
 function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, accent: Accent) {
-  const { width, height, cell, cols, rows, photo, ascii, order, live } = field;
+  const { width, height, xs, ys, photo, ascii, order, live } = field;
   const image = (field.image ??= ctx.createImageData(width, height));
   const out = image.data;
-  // Fractional cells can write overlapping bytes. Replay those in the original order.
-  const aligned = Number.isInteger(cell);
-  if (!aligned) out.fill(0);
-  const previous = aligned ? field.lastProgress : undefined;
+  const previous = field.lastProgress;
+  const cols = xs.length - 1;
   let top = height;
   let bottom = 0;
   const [ar, ag, ab] = accent;
-  for (let cy = 0; cy < rows; cy += 1) {
+  for (let cy = 0; cy < ys.length - 1; cy += 1) {
     for (let cx = 0; cx < cols; cx += 1) {
       const index = cy * cols + cx;
       if (!live[index]) continue;
@@ -131,22 +129,18 @@ function paint(ctx: CanvasRenderingContext2D, field: Field, progress: number, ac
       // The accent can change mid-animation, even when the cell stays in the band.
       if (previous !== undefined && mode !== "accent" && mode === cellMode(previous, threshold)) continue;
       const src = mode === "ascii" ? ascii : photo;
-      const x0 = cx * cell;
-      const y0 = cy * cell;
-      const x1 = Math.min(width, x0 + cell);
-      const y1 = Math.min(height, y0 + cell);
-      top = Math.min(top, y0);
-      bottom = y1;
-      for (let y = y0; y < y1; y += 1) {
-        let p = (y * width + x0) * 4;
-        for (let x = x0; x < x1; x += 1) {
+      top = Math.min(top, ys[cy]);
+      bottom = ys[cy + 1];
+      for (let y = ys[cy]; y < bottom; y += 1) {
+        let p = (y * width + xs[cx]) * 4;
+        for (let x = xs[cx]; x < xs[cx + 1]; x += 1) {
           if (mode === "accent") {
             if (photo[p + 3] > 16 || ascii[p + 3] > 16) {
               out[p] = ar;
               out[p + 1] = ag;
               out[p + 2] = ab;
               out[p + 3] = 255;
-            } else if (aligned) {
+            } else {
               out.fill(0, p, p + 4);
             }
           } else {
@@ -265,7 +259,6 @@ export default function PortraitDither() {
       if (button.matches(":hover") || button.matches(":focus-visible")) {
         cancelAnimationFrame(frame);
         frame = 0;
-        target = 1;
         settle(1);
       } else if (!frame) {
         settle(progress > 0.5 ? 1 : 0);

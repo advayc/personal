@@ -1,12 +1,11 @@
 // Run against a local production build. All proxy and visit requests stay in this test.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
-  const page = await browser.newPage({ viewport: { width: 1500, height: 960 }, reducedMotion: "reduce" });
+await runBrowserSmoke(async (browser, origin) => {
+  const page = await browser.newPage({
+    viewport: { width: 1500, height: 960 }, reducedMotion: "reduce", extraHTTPHeaders: { DNT: "1" },
+  });
   const errors = [];
   const loads = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -195,6 +194,15 @@ try {
 
   await page.goto(origin + "/versions/2");
   await button("Close site versions").click();
+  const resume = await page.getByRole("link", { name: "Open resume PDF" }).getAttribute("href");
+  assert.equal(resume, "/advay_resume.pdf");
+  const pdf = await page.request.head(origin + resume);
+  assert.equal(pdf.status(), 200);
+  assert.match(pdf.headers()["content-type"], /^application\/pdf/);
+  for (const name of ["what im doing", "things ive done", "things ive built"]) {
+    const region = page.getByRole("region", { name, exact: true });
+    assert.equal(await region.getByRole("heading", { name, exact: true }).count(), 1);
+  }
   const scan = page.locator(".mountain-scan");
   assert.equal(await scan.evaluate(el => el.getAnimations().length), 0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -225,6 +233,7 @@ try {
   assert.equal(await accent(), "#ABCDEF");
 
   const phone = await browser.newPage({
+    extraHTTPHeaders: { DNT: "1" },
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
   });
   phone.on("pageerror", error => errors.push(error.message));
@@ -239,6 +248,4 @@ try {
   ));
   assert.deepEqual(errors, []);
   console.log("PASS archive selection, stacked windows, drawing history, navigation, preferences, blocked storage and phone touch input");
-} finally {
-  await browser.close();
-}
+});

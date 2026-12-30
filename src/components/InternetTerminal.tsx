@@ -34,15 +34,13 @@ export default function InternetTerminal({ active, onClose, onActivate }: Archiv
         bottom: Math.max(0, window.innerHeight - (isMaximized ? 700 : 600)),
       }}
     >
-      <div className="w-full h-full bg-transparent">
-        <Internet
-          focused={active}
-          onClose={onClose}
-          onMinimize={() => setIsMaximized(false)}
-          onToggleMaximize={() => setIsMaximized(!isMaximized)}
-          onPointerDown={(e) => dragControls.start(e)}
-        />
-      </div>
+      <Internet
+        focused={active}
+        onClose={onClose}
+        onMinimize={() => setIsMaximized(false)}
+        onToggleMaximize={() => setIsMaximized(!isMaximized)}
+        onPointerDown={(e) => dragControls.start(e)}
+      />
     </motion.div>
   );
 }

@@ -1,13 +1,12 @@
 // Run against a local production build with an H.264-capable browser.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 import { projects } from "../src/lib/projects.ts";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+await runBrowserSmoke(async (browser, origin) => {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 }, extraHTTPHeaders: { DNT: "1" },
+  });
   const media = new Set();
   page.on("request", request => {
     const url = new URL(request.url());
@@ -72,6 +71,4 @@ try {
     assert.ok(await opener.evaluate(button => button === document.activeElement));
   }
   console.log("PASS silent project previews, on-demand films, chapters and keyboard controls");
-} finally {
-  await browser.close();
-}
+});

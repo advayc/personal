@@ -10,10 +10,9 @@ const ShortcutHint: React.FC<ShortcutHintProps> = ({ onOpen }) => {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) {
-        setIsMetaDown(true);
-      }
-      if ((e.metaKey && e.key.toLowerCase() === 'k') || (e.ctrlKey && e.key.toLowerCase() === 'k')) {
+      if (!e.metaKey && !e.ctrlKey) return;
+      setIsMetaDown(true);
+      if (e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onOpen();
       }

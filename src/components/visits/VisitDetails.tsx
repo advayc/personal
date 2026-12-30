@@ -88,7 +88,6 @@ function AddressLookup({ visit, checks }: { visit: RecentVisit; checks: MutableR
 
   const { location, routing, registration, reverseDns, torExit } = result ?? {};
   const traits = location?.traits;
-  const lookupSource = location ? LOCATION_SOURCES[location.source] : "IP location estimate";
   const localEstimate = result?.localEstimate ?? (location?.source === "dbip" ? location : visit.localEstimate ?? local);
   const estimates: Estimate[] = [];
   const capture = captureEstimate(visit);
@@ -97,7 +96,7 @@ function AddressLookup({ visit, checks }: { visit: RecentVisit; checks: MutableR
   if (location && location.source !== "dbip") estimates.push(location);
   const place = location && locationLabel(location);
   const rows: [keyof Pick<IpLookupResult, "location" | "routing" | "registration" | "reverseDns" | "torExit">, string, string | null][] = [
-    ["location", location ? `Location · ${lookupSource}` : "Location estimate", place || null],
+    ["location", location ? `Location · ${LOCATION_SOURCES[location.source]}` : "Location estimate", place || null],
     ["routing", "Routing · RIPEstat", routing ? [routing.prefix, ...routing.origins.map(({ asn, holder }) => [`AS${asn}`, holder].filter(Boolean).join(" · "))].join(" / ") : null],
     ["registration", "Registered network organization · RDAP", registration?.organization ?? null],
     ["registration", "Address block · RDAP", registration ? [registration.registry, registration.organization ? null : registration.holder, registration.name, registration.range].filter(Boolean).join(" · ") : null],

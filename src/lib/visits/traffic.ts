@@ -12,7 +12,7 @@ function isVerifiedAi(value: string | undefined): value is keyof typeof VERIFIED
   return typeof value === "string" && Object.hasOwn(VERIFIED_AI_LABELS, value);
 }
 
-export const TRAFFIC_LABELS = {
+const STORED_TRAFFIC_LABELS = {
   interaction: "browser interaction",
   browser: "browser view",
   webdriver: "reported WebDriver",
@@ -24,31 +24,20 @@ export const TRAFFIC_LABELS = {
   bing: "verified Bing crawler",
   ...VERIFIED_AI_LABELS,
   unconfirmed: "missing browser evidence",
+} as const;
+
+export const TRAFFIC_LABELS = {
+  ...STORED_TRAFFIC_LABELS,
   legacy_browser: "earlier browser user agent only",
   legacy: "unclassified earlier view",
 } as const;
 
 export type TrafficKind = keyof typeof TRAFFIC_LABELS;
 
-export function trafficOf(visit: { traffic?: string }): TrafficKind {
-  if (isVerifiedAi(visit.traffic)) return visit.traffic;
-  switch (visit.traffic) {
-    case "interaction":
-    case "browser":
-    case "webdriver":
-    case "preview":
-    case "unconfirmed":
-    case "bot":
-    case "google":
-    case "google_inspection":
-    case "google_fetcher":
-    case "bing":
-      return visit.traffic;
-    case "likely_bot":
-      return "bot";
-    default:
-      return "legacy";
-  }
+export function trafficOf({ traffic }: { traffic?: string }): TrafficKind {
+  if (traffic === "likely_bot") return "bot";
+  return typeof traffic === "string" && Object.hasOwn(STORED_TRAFFIC_LABELS, traffic)
+    ? traffic as keyof typeof STORED_TRAFFIC_LABELS : "legacy";
 }
 
 // the tracker sends both booleans on every initial view.

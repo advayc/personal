@@ -18,10 +18,9 @@ const P = (x: number, y: number, z: number): [number, number] => [
   CX + (x - y) * COS,
   CY + (x + y) * SIN - z,
 ];
-const d = (pts: [number, number][]) =>
-  "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L") + " Z";
 const line = (pts: [number, number][]) =>
   "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L");
+const d = (pts: [number, number][]) => line(pts) + " Z";
 
 const CORES = 16;
 const coreXY = (i: number): [number, number] => {
@@ -37,7 +36,7 @@ const coreUV = (i: number): [number, number] => {
 
 const Box = memo(function Box(o: {
   x: number; y: number; w: number; d: number; z0: number; z1: number;
-  lit?: boolean; shadeA?: string; shadeB?: string; edge?: "hi" | "mid" | "lo" | "lit";
+  lit?: boolean; edge?: "hi" | "mid" | "lo" | "lit";
 }) {
   const { x, y, w, d: dd, z0, z1, lit, edge = "lo" } = o;
   const top = d([P(x, y, z1), P(x + w, y, z1), P(x + w, y + dd, z1), P(x, y + dd, z1)]);
@@ -303,7 +302,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
     };
   }, [inView, paintHeat, phase, reduced, cpuMode, theme, work]);
 
-  const progress = work === 0 ? 0 : done / work;
+  const progress = done / work;
   const headX = -78 + progress * 150;
 
   const readout = useMemo(() => {
@@ -345,7 +344,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
           })}
           {/* groove inset */}
           <path className="iso-line" data-tone="faint" d={d([P(-158, -82, 12), P(122, -82, 12), P(122, 82, 12), P(-158, 82, 12)])} />
-          {/* VRAM shelf: 4 drawers, each as deep as its bytes */}
+          {/* VRAM shelf */}
           {[-62, -40, -18, 4].map((dy, k) => (
             <g key={k}>
               <Box x={-152} y={dy} w={44} d={16} z0={12} z1={26} edge="mid" />
@@ -389,7 +388,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
                 onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
                 onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0}
                 onClick={() => setHover(i)} onKeyDown={(e) => e.key === "Enter" && setHover(i)}>
-                <Cyl x={x + 11} y={y + 9} r={4.6} z0={16} z1={24} lit={lit && hover !== i ? false : lit} />
+                <Cyl x={x + 11} y={y + 9} r={4.6} z0={16} z1={24} lit={lit && hover === i} />
                 <circle cx={lx} cy={ly - 7} r={hover === i ? 5 : 3.4}
                   fill={lit ? (theme === "paper" ? "#c93a3a" : "#ff5a1f") : "none"}
                   strokeWidth={0.7} className="iso-line" data-tone={lit ? "lit" : "mid"}
@@ -448,7 +447,7 @@ export default function GpuFigure({ theme }: { theme: Theme }) {
         </label>
         <button type="button" onClick={dispatch} aria-label="Dispatch work to GPU"
           style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--anatomy-mid)", background: "var(--anatomy-card)", color: "var(--anatomy-strong)", cursor: "pointer" }}>
-          {running ? "re-dispatch" : done > 0 && done >= work ? "run again" : "dispatch ▸"}
+          {running ? "re-dispatch" : done >= work ? "run again" : "dispatch ▸"}
         </button>
         <button type="button" onClick={toggleRunning} disabled={reduced} aria-label="Pause or resume"
           style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid var(--anatomy-mid)", background: "transparent", color: "inherit", cursor: "pointer" }}>

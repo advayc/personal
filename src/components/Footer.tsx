@@ -11,6 +11,14 @@ interface FooterProps {
     setAccentColor: (color: string) => void;
 }
 
+const linkClass = "transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]";
+const externalLinks = [
+    { href: "https://www.linkedin.com/in/advay/", label: "LinkedIn", Icon: FaLinkedin },
+    { href: "https://x.com/advay_c", label: "X", Icon: FaXTwitter },
+    { href: "https://www.github.com/advayc/", label: "GitHub", Icon: FaGithub },
+    { href: "/advay_resume.pdf", label: "Resume PDF", Icon: FaFileAlt },
+];
+
 const timeZone = 'America/Toronto';
 const date = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const time = new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit' });
@@ -40,53 +48,29 @@ const Footer: React.FC<FooterProps> = ({ accentColor, setAccentColor }) => {
             <div className="flex items-center justify-between h-12 px-2 sm:px-0">
                 <div className="w-[120px] sm:w-[200px] pl-2 sm:pl-3" />
 
-                <div className="flex items-center gap-1 sm:gap-1">
-                    <Link
-                        className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]"
-                        href="https://www.linkedin.com/in/advay/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <FaLinkedin className="w-5 h-5 sm:w-5 sm:h-5" />
-                    </Link>
-                    <Link
-                        className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]"
-                        href="https://x.com/advay_c"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <FaXTwitter className="w-5 h-5 sm:w-5 sm:h-5" />
-                    </Link>
-                    <Link
-                        className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]"
-                        href="https://www.github.com/advayc/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <FaGithub className="w-5 h-5 sm:w-5 sm:h-5" />
-                    </Link>
-                    <Link
-                        className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]"
-                        href="/advay_resume.pdf"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Resume PDF"
-                    >
-                        <FaFileAlt className="w-5 h-5 sm:w-5 sm:h-5" />
-                    </Link>
-                    <Link
-                        className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)]"
-                        href="mailto:me@advay.ca"
-                    >
-                        <MdMail className="w-5 h-5 sm:w-5 sm:h-5" />
+                <div className="flex items-center gap-1">
+                    {externalLinks.map(({ href, label, Icon }) => (
+                        <Link
+                            key={href}
+                            className={linkClass}
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={label}
+                        >
+                            <Icon className="w-5 h-5" />
+                        </Link>
+                    ))}
+                    <Link className={linkClass} href="mailto:me@advay.ca" aria-label="Email">
+                        <MdMail className="w-5 h-5" />
                     </Link>
                     <div className="relative">
                         <button
                             aria-label="Choose accent color"
                             onClick={() => setShowColorPicker(!showColorPicker)}
-                            className="transition-colors duration-200 rounded-md p-1.5 sm:p-2 text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] hover:bg-[var(--accent-color-hover)] outline-none"
+                            className={`${linkClass} outline-none`}
                         >
-                            <IoColorPaletteOutline className="w-5 h-5 sm:w-5 sm:h-5" />
+                            <IoColorPaletteOutline className="w-5 h-5" />
                         </button>
                         {showColorPicker && (
                             <div className="absolute bottom-full right-0 mb-2 p-3 sm:p-4 bg-[#1E1E1E] rounded-lg border border-[#383838] shadow-2xl">
@@ -114,6 +98,7 @@ const Footer: React.FC<FooterProps> = ({ accentColor, setAccentColor }) => {
                                         {['#22D3EE', '#F472B6', '#A78BFA', '#34D399', '#F59E0B'].map((color) => (
                                             <button
                                                 key={color}
+                                                aria-label={`Set accent ${color}`}
                                                 onClick={() => setAccentColor(color)}
                                                 className="w-6 h-6 rounded-full border border-white/20 transition-transform hover:scale-110"
                                                 style={{ backgroundColor: color }}

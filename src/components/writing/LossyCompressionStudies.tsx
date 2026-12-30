@@ -14,14 +14,13 @@ const jpegResults = [
 
 const asset = (filename: string) => `/writing/lossy-compression/assets/${filename}`;
 
-function StudyFrame({ title, hint, children, className = "" }: {
+function StudyFrame({ title, hint, children }: {
   title: string;
   hint: string;
   children: React.ReactNode;
-  className?: string;
 }) {
   return (
-    <section className={`compression-study ${className}`} aria-label={title}>
+    <section className="compression-study" aria-label={title}>
       <div className="compression-study-heading">
         <h3>{title}</h3>
         <span>{hint}</span>
@@ -372,12 +371,12 @@ function DctStudy() {
 }
 
 type Bitrate = "wav" | "128" | "64" | "32" | "16";
-const bitrateOptions: { value: Bitrate; label: string; cutoff: number; image: string }[] = [
-  { value: "wav", label: "WAV", cutoff: 20000, image: "" },
-  { value: "128", label: "128 kbps", cutoff: 15000, image: "" },
-  { value: "64", label: "64 kbps", cutoff: 9500, image: "" },
-  { value: "32", label: "32 kbps", cutoff: 5800, image: "" },
-  { value: "16", label: "16 kbps", cutoff: 3600, image: "" },
+const bitrateOptions: { value: Bitrate; label: string; cutoff: number }[] = [
+  { value: "wav", label: "WAV", cutoff: 20000 },
+  { value: "128", label: "128 kbps", cutoff: 15000 },
+  { value: "64", label: "64 kbps", cutoff: 9500 },
+  { value: "32", label: "32 kbps", cutoff: 5800 },
+  { value: "16", label: "16 kbps", cutoff: 3600 },
 ];
 const demoDuration = 6;
 
@@ -409,7 +408,7 @@ function readWavExcerpt(buffer: ArrayBuffer): AudioExcerpt {
   for (let index = 0; index < sampleCount; index++) {
     let sample = 0;
     for (let channel = 0; channel < channelCount; channel++) sample += view.getInt16(dataStart + (index * channelCount + channel) * 2, true);
-    samples[index] = sample / channelCount;
+    samples[index] = sample / (channelCount * 32768);
   }
   return { samples, sampleRate };
 }
@@ -638,9 +637,9 @@ function Spectrogram({ excerpt, label }: { excerpt: AudioExcerpt | undefined; la
   };
   const cursorX = cursor ? 90 + ((cursor.frame + 0.5) / spectrum.bins.length) * 620 : 0;
   const cursorY = cursor ? 382 - ((cursor.bin + 0.5) / spectrum.bins[0].length) * 340 : 0;
-  const activeBin = cursor && spectrum ? spectrum.bins[cursor.frame][cursor.bin] : null;
-  const activeTime = cursor && spectrum ? (cursor.frame * spectrum.hop) / spectrum.sampleRate : null;
-  const activeFrequency = cursor && spectrum ? cursor.bin * spectrum.sampleRate / spectrum.frameSize : null;
+  const activeBin = cursor ? spectrum.bins[cursor.frame][cursor.bin] : null;
+  const activeTime = cursor ? (cursor.frame * spectrum.hop) / spectrum.sampleRate : null;
+  const activeFrequency = cursor ? cursor.bin * spectrum.sampleRate / spectrum.frameSize : null;
   return (
     <>
       <canvas
@@ -716,7 +715,6 @@ function AudioStudy() {
   const bufferRef = useRef<AudioBuffer | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const filterRef = useRef<BiquadFilterNode | null>(null);
-  const gainRef = useRef<GainNode | null>(null);
   const startAtRef = useRef(0);
   const positionRef = useRef(0);
   const active = bitrateOptions.find((option) => option.value === bitrate)!;
@@ -776,7 +774,6 @@ function AudioStudy() {
     source.start(0, offset % demoDuration);
     sourceRef.current = source;
     filterRef.current = filter;
-    gainRef.current = gain;
     positionRef.current = offset % demoDuration;
     startAtRef.current = context.currentTime;
     setTime(positionRef.current);
@@ -807,7 +804,7 @@ function AudioStudy() {
 
   return (
     <StudyFrame title="Hear the bitrate change" hint="section 3.2 · illustrative audio">
-      <div ref={studyRef} className={`audio-study ${bitrate === "wav" ? "audio-is-wav" : "audio-is-mp3"}`}>
+      <div ref={studyRef} className="audio-study">
         <div className="audio-rate-tabs" role="group" aria-label="Choose audio bitrate">
           {bitrateOptions.map((option) => (
             <button type="button" key={option.value} aria-pressed={bitrate === option.value} onClick={() => chooseRate(option.value)}>{option.label}</button>
@@ -863,8 +860,8 @@ function QualityGraph() {
           <line x1="48" x2="525" y1="205" y2="205" className="quality-axis" />
           <line x1="48" x2="48" y1="35" y2="205" className="quality-axis" />
           <text x="15" y="120" textAnchor="middle" transform="rotate(-90 15 120)" className="quality-axis-label">quality</text>
-          <text x="48" y="225" className="quality-axis-label">less compression</text>
-          <text x="525" y="225" textAnchor="end" className="quality-axis-label">more compression →</text>
+          <text x="48" y="225" className="quality-axis-label">{medium === "jpeg" ? "less compression" : "← more compression"}</text>
+          <text x="525" y="225" textAnchor="end" className="quality-axis-label">{medium === "jpeg" ? "more compression →" : "less compression"}</text>
           <path d={path} className={`quality-line quality-line-${medium}`} />
           {points.map((point, index) => (
             <g key={point.label} className={`quality-point ${activePoint === index ? "is-active" : ""}`} tabIndex={0} role="button" aria-label={`${point.label}, ${point.quality}, ${point.ratio} compression, ${point.size}`} onClick={() => setActivePoint(index)} onMouseEnter={() => setActivePoint(index)} onFocus={() => setActivePoint(index)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActivePoint(index); } }}>

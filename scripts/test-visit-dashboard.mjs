@@ -81,6 +81,7 @@ test("conflicting ASNs never mix one operator with another network's classificat
   assert.equal(networkEvidence(primary, { asn: 0, core_verdict: "business" }).type, null);
   assert.equal(networkEvidence(primary, secondary, true).type, "iCloud Private Relay");
   assert.equal(networkEvidence(null, { asn: 0, core_verdict: "constructor" }), null);
+  assert.equal(networkEvidence(null, { asn: 64500, core_verdict: "constructor" }).type, null);
   assert.equal(networkEvidence(null, { ...secondary, as_org: "misleading\u202ename" }).operator, null);
 });
 

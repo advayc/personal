@@ -83,7 +83,6 @@ export default function ProjectPage({ project }: { project: Project }) {
         {project.image && (
           <figure className={project.slug === "67-detector" ? "project-demo photo-demo" : "project-demo"}>
             <ProjectImage
-              className="project-hero-image"
               src={project.image}
               alt={project.imageAlt || project.title}
               width={project.imageWidth || 1440}

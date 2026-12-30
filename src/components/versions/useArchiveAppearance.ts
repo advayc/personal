@@ -13,6 +13,39 @@ export interface Appearance {
   textTransform?: 'normal' | 'uppercase' | 'lowercase';
 }
 
+export function archiveBackgrounds(version: Version): Record<BgStyle, { image: string; size?: string }> {
+  const color = (site: number, resume: number) => `rgba(var(--accent-color-rgb),${version === 'site' ? site : resume})`;
+  const grid = color(0.06, 0.07);
+  const stripes = color(0.07, 0.08);
+  const crosshatch = color(0.05, 0.06);
+  const polka = color(0.1, 0.12);
+  const diamond = color(0.04, 0.05);
+  return {
+    grid: {
+      image: `linear-gradient(${grid} 1px, transparent 1px), linear-gradient(90deg, ${grid} 1px, transparent 1px)`,
+      size: '40px 40px',
+    },
+    dots: {
+      image: `radial-gradient(circle at 1px 1px, ${color(0.16, 0.17)} 1px, transparent 0)`,
+      size: '26px 26px',
+    },
+    stripes: {
+      image: `repeating-linear-gradient(-45deg, transparent, transparent 12px, ${stripes} 12px, ${stripes} 13px)`,
+    },
+    crosshatch: {
+      image: `repeating-linear-gradient(0deg, transparent, transparent 12px, ${crosshatch} 12px, ${crosshatch} 13px), repeating-linear-gradient(90deg, transparent, transparent 12px, ${crosshatch} 12px, ${crosshatch} 13px)`,
+    },
+    polka: {
+      image: `radial-gradient(circle at 30% 30%, ${polka} 2px, transparent 2px), radial-gradient(circle at 80% 80%, ${polka} 2px, transparent 2px)`,
+      size: '30px 30px',
+    },
+    diamond: {
+      image: `repeating-linear-gradient(45deg, transparent, transparent 16px, ${diamond} 16px, ${diamond} 17px), repeating-linear-gradient(-45deg, transparent, transparent 16px, ${diamond} 16px, ${diamond} 17px)`,
+    },
+    none: { image: 'none' },
+  };
+}
+
 const defaults: Record<Version, Appearance> = {
   site: {
     accentColor: '#22D3EE', bgStyle: 'grid', bgColor: '#0a0a0a', theme: 'dark',

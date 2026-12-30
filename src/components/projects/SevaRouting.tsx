@@ -122,7 +122,6 @@ export default function SevaRouting() {
   const [driveStart, setDriveStart] = useState<number | null>(null);
   const [driving, setDriving] = useState(false);
   const [driveDone, setDriveDone] = useState(false);
-  const [hasDriveProgress, setHasDriveProgress] = useState(false);
   const steps = demonstrations[goal];
   const step = steps[index];
   const last = steps.length - 1;
@@ -135,7 +134,6 @@ export default function SevaRouting() {
         setPlaying(false);
         progressRef.current = 0;
         setDriveDone(false);
-        setHasDriveProgress(true);
         setDriving(true);
         setDriveStart(0);
       } else {
@@ -223,7 +221,6 @@ export default function SevaRouting() {
     setDriveStart(null);
     setDriving(false);
     setDriveDone(false);
-    setHasDriveProgress(false);
     progressRef.current = null;
     carsRef.current = [];
     setIndex(next);
@@ -293,18 +290,16 @@ export default function SevaRouting() {
               setPlaying(false);
               if (driveStart !== null) {
                 setDriveStart(null);
-                setHasDriveProgress(true);
                 return;
               }
               const start = driveDone ? 0 : progressRef.current ?? 0;
               setDriveDone(false);
-              setHasDriveProgress(true);
               setDriving(true);
               progressRef.current = start;
               setDriveStart(start);
             }}>
               {driveStart !== null ? <FiPause aria-hidden="true" /> : <FiPlay aria-hidden="true" />}
-              {driveStart !== null ? "Pause drivers" : driveDone ? "Replay drivers" : hasDriveProgress ? "Resume drivers" : "Play both routes"}
+              {driveStart !== null ? "Pause drivers" : driveDone ? "Replay drivers" : driving ? "Resume drivers" : "Play both routes"}
             </button>
           )}
         </div>

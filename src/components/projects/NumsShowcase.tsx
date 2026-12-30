@@ -184,10 +184,6 @@ export default function NumsShowcase() {
   const selected = examples[example];
   const count = counts[example];
 
-  useEffect(() => {
-    setId(selected.id);
-  }, [selected.id]);
-
   const clearStepTimers = () => {
     for (const timer of stepTimers.current) window.clearTimeout(timer);
     stepTimers.current.length = 0;
@@ -197,6 +193,7 @@ export default function NumsShowcase() {
 
   const choose = (index: number) => {
     clearStepTimers();
+    if (index !== example) setId(examples[index].id);
     setExample(index);
     setStep(-1);
   };
@@ -218,12 +215,9 @@ export default function NumsShowcase() {
   const request = isBadge
     ? "GET /badge?id=" + encodeURIComponent(id) + "&label=views"
     : "POST /hit?id=" + encodeURIComponent(id) + "\nX-Auth-Token: [server-side secret]\n\nGET /count?id=" + encodeURIComponent(id);
-  const response = isBadge
-    ? '<svg>  <text>' + count.toLocaleString() + '</text> </svg>'
-    : '{\n  "id": "' + id + '",\n  "hits": ' + count.toLocaleString() + ',\n  "source": "redis"\n}';
 
   return (
-    <section className="project-story nums-showcase" aria-labelledby="nums-demo-title">
+    <section className="project-story" aria-labelledby="nums-demo-title">
       <div className="story-heading">
         <h2 id="nums-demo-title">try the counting flow</h2>
         <a href="https://docs.advay.ca/api-reference/introduction">
@@ -288,7 +282,7 @@ export default function NumsShowcase() {
             <h3>{isBadge ? "badge preview" : "JSON response"}</h3>
             {isBadge ? (
               <div className="nums-badge-preview"><span>views</span><strong>{count.toLocaleString()}</strong></div>
-            ) : <pre>{response}</pre>}
+            ) : <pre>{JSON.stringify({ id, hits: count, source: "redis" }, null, 2)}</pre>}
           </div>
         </div>
       </div>

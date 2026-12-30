@@ -10,6 +10,5 @@ export function planetarySpeeds(lock: GearLock, input: number) {
     ring,
     carrier,
     planetRelative,
-    planet: carrier + planetRelative,
   };
 }

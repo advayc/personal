@@ -9,7 +9,7 @@ export const current = [
   {
     year: "2026–now",
     title: "studying computer engineering at queen's university",
-    detail: "incoming student · kingston, on 📍",
+    detail: "kingston, on",
     href: "https://www.queensu.ca/engineering/",
     imageSrc: "/experiences/fast/queenseng.webp",
   },

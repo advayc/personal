@@ -3,18 +3,15 @@ import { useRouter } from "next/router";
 import ThemeSlider from "./ThemeSlider";
 import { FiArrowUpRight, FiArrowRight, FiSearch, FiX } from "react-icons/fi";
 import { openSiteHistory } from "./SiteHistoryTrigger";
-import { accentColors, type AccentColor } from "@/lib/theme";
+import { accentColors, type AccentColor, type Background } from "@/lib/theme";
 import { FaGithub, FaLinkedin, FaXTwitter, FaEnvelope } from "react-icons/fa6";
 
-type Background = "gray" | "black" | "white" | "cream";
-
 interface CommandPaletteProps {
-  isOpen: boolean;
   onClose: () => void;
-  background?: Background;
-  onBackgroundChange?: (background: Background) => void;
-  accentColor?: AccentColor;
-  onAccentColorChange?: (accentColor: AccentColor) => void;
+  background: Background;
+  onBackgroundChange: (background: Background) => void;
+  accentColor: AccentColor;
+  onAccentColorChange: (accentColor: AccentColor) => void;
 }
 const destinations = [
   { label: "home", detail: "a little about me", href: "/" },
@@ -64,11 +61,10 @@ const destinations = [
 ];
 
 export default function CommandPalette({
-  isOpen,
   onClose,
-  background = "gray",
+  background,
   onBackgroundChange,
-  accentColor = "orange",
+  accentColor,
   onAccentColorChange,
 }: CommandPaletteProps) {
   const router = useRouter();
@@ -85,10 +81,8 @@ export default function CommandPalette({
   );
   useEffect(() => {
     const element = dialog.current;
-    if (!isOpen || !element) return;
+    if (!element) return;
     const previous = document.activeElement as HTMLElement | null;
-    setQuery("");
-    setHighlighted(0);
     element.showModal();
     input.current?.focus();
     const overflow = document.body.style.overflow;
@@ -98,13 +92,12 @@ export default function CommandPalette({
       document.body.style.overflow = overflow;
       previous?.focus();
     };
-  }, [isOpen]);
+  }, []);
   useEffect(() => {
-    if (isOpen)
-      document
-        .getElementById(`command-${highlighted}`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [highlighted, isOpen]);
+    document
+      .getElementById(`command-${highlighted}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
   const navigate = (item: (typeof destinations)[number]) => {
     onClose();
     if (item.href === "#site-versions") {
@@ -219,28 +212,24 @@ export default function CommandPalette({
             </li>
           )}
         </ul>
-        {(onBackgroundChange || onAccentColorChange) && (
-          <div className="command-appearance">
-            {onBackgroundChange && <ThemeSlider value={background} onChange={onBackgroundChange} />}
-            {onAccentColorChange && (
-              <div className="command-accent-picker" aria-label="Accent color">
-                <span>accent</span>
-                <div role="group" aria-label="Choose accent color">
-                  {accentColors.map((color) => (
-                    <button
-                      key={color.name}
-                      type="button"
-                      aria-label={`${color.name} accent`}
-                      aria-pressed={accentColor === color.name}
-                      onClick={() => onAccentColorChange(color.name)}
-                      style={{ "--accent-swatch": color.value } as CSSProperties}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
+        <div className="command-appearance">
+          <ThemeSlider value={background} onChange={onBackgroundChange} />
+          <div className="command-accent-picker" aria-label="Accent color">
+            <span>accent</span>
+            <div role="group" aria-label="Choose accent color">
+              {accentColors.map((color) => (
+                <button
+                  key={color.name}
+                  type="button"
+                  aria-label={`${color.name} accent`}
+                  aria-pressed={accentColor === color.name}
+                  onClick={() => onAccentColorChange(color.name)}
+                  style={{ "--accent-swatch": color.value } as CSSProperties}
+                />
+              ))}
+            </div>
           </div>
-        )}
+        </div>
         <footer className="command-footer">
           <span>↑ ↓ to navigate · enter to open</span>
           <span>⌘ / ctrl K</span>

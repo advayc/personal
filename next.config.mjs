@@ -16,8 +16,6 @@ const nextConfig = {
   },
   images: {
     qualities: [75, 100],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384, 640, 750, 1080],
     remotePatterns: [
       {
         protocol: 'https',
@@ -39,8 +37,6 @@ const nextConfig = {
       })),
       ...[
         '/visit-map/v1/:path*',
-        '/experiences/fast/:path*',
-        '/icons/fast/:path*',
         '/icons/:path*',
         '/experiences/:path*',
         '/projects/:slug-demo.mp4',

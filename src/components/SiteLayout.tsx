@@ -9,17 +9,10 @@ import PageMetadata from "./PageMetadata";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/site";
 import ThemeSlider from "./ThemeSlider";
 import SiteHistoryTrigger from "./SiteHistoryTrigger";
-import { accentColors, type AccentColor } from "@/lib/theme";
+import { accentColors, backgrounds, type AccentColor, type Background } from "@/lib/theme";
 
 const CommandPalette = dynamic(() => import("./CommandPalette"), { ssr: false });
 
-const backgrounds = [
-  { name: "gray", color: "#171717" },
-  { name: "black", color: "#000000" },
-  { name: "white", color: "#ffffff" },
-  { name: "cream", color: "#f4f1ea" },
-] as const;
-export type Background = (typeof backgrounds)[number]["name"];
 export default function SiteLayout({
   children,
   title,
@@ -86,16 +79,8 @@ export default function SiteLayout({
         setCommandOpen((open) => !open);
       }
     };
-    const openCommandCenter = () => setCommandOpen(true);
     window.addEventListener("keydown", handleKey);
-    window.addEventListener("open-site-command-center", openCommandCenter);
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-      window.removeEventListener(
-        "open-site-command-center",
-        openCommandCenter,
-      );
-    };
+    return () => window.removeEventListener("keydown", handleKey);
   }, []);
   const color = backgrounds.find((b) => b.name === background)!.color;
   return (
@@ -170,7 +155,6 @@ export default function SiteLayout({
       </div>
       {commandOpen && (
         <CommandPalette
-          isOpen={commandOpen}
           onClose={() => setCommandOpen(false)}
           background={background}
           onBackgroundChange={setBackground}

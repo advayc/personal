@@ -1,6 +1,6 @@
 // Run against a local production build. Only synthetic PCM reaches the plot.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
 function excerpt(impulse) {
   const wav = Buffer.alloc(44 + 4410 * 2);
@@ -20,10 +20,7 @@ function excerpt(impulse) {
   return wav;
 }
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
+await runBrowserSmoke(async (browser, origin) => {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 820 }, deviceScaleFactor: 1.5,
     extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block",
@@ -39,6 +36,14 @@ try {
     return route.continue();
   });
   await page.addInitScript(() => {
+    // Keep repeated pixel reads on the same renderer across canvas resizes.
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      if (type === "2d" && this.matches(".audio-spectrogram-canvas")) {
+        options = { ...options, willReadFrequently: true };
+      }
+      return getContext.call(this, type, options);
+    };
     window.plotFills = 0;
     const fill = CanvasRenderingContext2D.prototype.fillRect;
     CanvasRenderingContext2D.prototype.fillRect = function (...args) {
@@ -160,8 +165,13 @@ try {
   });
   await canvas.press("Home");
   await readout.filter({ hasText: /^0\.000 s/ }).waitFor();
+  const marker = page.locator(".audio-spectrogram svg circle");
+  const y = Number(await marker.getAttribute("cy"));
+  const beforeUp = await readout.textContent();
   await canvas.press("ArrowUp");
   await afterPaint();
+  assert.ok(Number(await marker.getAttribute("cy")) < y, "ArrowUp should raise the marker");
+  assert.notEqual(await readout.textContent(), beforeUp, "ArrowUp should change the frequency");
   assert.deepEqual(await page.evaluate(() => window.cursorTransitions), [], "the cursor should move with the readout");
   assert.equal(await fills(), narrow, "inspecting bins should only update the overlay");
   await page.getByRole("button", { name: "64 kbps", exact: true }).click();
@@ -169,8 +179,11 @@ try {
   assert.match(await canvas.getAttribute("aria-label"), /^64 kbps spectrogram/);
   await canvas.press("Home");
   await readout.filter({ hasText: /^0\.000 s/ }).waitFor();
-  assert.doesNotMatch(await readout.textContent(), /-180\.0 dBFS/);
+  // A full-scale impulse at the center of a 512-sample Hann window has a non-DC level of 20 log10(2 / 255.5).
+  assert.match(await readout.textContent(), /-42\.1 dBFS/);
+  const axes = page.locator(".quality-chart .quality-axis-label");
+  assert.deepEqual(await axes.allTextContents(), ["quality", "less compression", "more compression →"]);
+  await page.getByRole("group", { name: "Choose compression type" }).getByText("MP3").click();
+  assert.deepEqual(await axes.allTextContents(), ["quality", "← more compression", "less compression"]);
   console.log("PASS spectrogram resize, theme, font, DPR, pointer, keyboard and bitrate");
-} finally {
-  await browser.close();
-}
+});

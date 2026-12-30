@@ -65,7 +65,7 @@ export function pathOf(points: Flat[], closed = false) {
   return points.map(([x, y], at) => `${at ? "L" : "M"}${tenth(x)} ${tenth(y)}`).join("") + (closed ? "Z" : "");
 }
 
-function roundedPlan({ x, y, w, d, r }: Plan, steps = 8): Plane[] {
+function roundedPlan({ x, y, w, d, r }: Plan, steps: number): Plane[] {
   const radius = Math.max(0, Math.min(r, w / 2, d / 2));
   const corners: [number, number, number][] = [
     [x + w - radius, y + radius, -90],
@@ -202,7 +202,7 @@ export function slabOf(plan: Plan, z: number, height: number, projection: Projec
   return extrude(roundedPlan(plan, steps), z, height, projection, bevel);
 }
 
-function circleRing(cx: number, cy: number, radius: number, steps = 40): Plane[] {
+function circleRing(cx: number, cy: number, radius: number, steps: number): Plane[] {
   return Array.from({ length: steps }, (_, step) => {
     const angle = (step / steps) * Math.PI * 2;
     return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)] as Plane;
@@ -221,8 +221,6 @@ export function onTop(points: Plane[], z: number, projection: Projection, closed
 }
 
 export const planOutline = (plan: Plan, z: number, projection: Projection, steps = 8) => onTop(roundedPlan(plan, steps), z, projection, true);
-
-export const lineOnTop = (from: Plane, to: Plane, z: number, projection: Projection) => onTop([from, to], z, projection);
 
 export const segment = (from: Point3, to: Point3, projection: Projection) => pathOf([iso(from, projection), iso(to, projection)]);
 

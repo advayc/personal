@@ -1,7 +1,7 @@
 import ProjectImage from "@/components/ProjectImage";
 import ProjectVideo from "@/components/ProjectVideo";
 import Link from "next/link";
-import { FiArrowRight, FiArrowUpRight } from "react-icons/fi";
+import { FiArrowUpRight } from "react-icons/fi";
 import SiteLayout from "@/components/SiteLayout";
 import { projects } from "@/lib/projects";
 export default function Projects() {
@@ -31,9 +31,6 @@ export default function Projects() {
                 {project.stack && (
                   <span className="project-stack">{project.stack}</span>
                 )}
-                <span className="project-arrow" aria-hidden="true">
-                  <FiArrowRight />
-                </span>
               </Link>
               {project.demo ? (
                 <ProjectVideo project={project} thumbnail priority={index === 0} />

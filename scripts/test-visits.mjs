@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isDocumentRequest, isVerifiedGoogleCrawler, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
+import { isDocumentRequest, reportedAutomation } from "../src/lib/visits/requestTraffic.ts";
 import { browserTraffic, dashboardTraffic, isAutomationTraffic, matchesTraffic, trafficGroup, trafficOf } from "../src/lib/visits/traffic.ts";
 import { nextTabView } from "../src/lib/visits/tabSession.ts";
 import { connectionIp } from "../src/lib/visits/connectionIp.ts";
@@ -98,7 +98,10 @@ for (const kind of ["legacy", "legacy_browser", "unconfirmed", "bot", "preview",
 }
 assert.equal(trafficGroup("unconfirmed"), "unknown");
 assert.equal(trafficOf({}), "legacy");
-assert.equal(trafficOf({ traffic: "human" }), "legacy");
+assert.equal(trafficOf({ traffic: "likely_bot" }), "bot");
+for (const traffic of ["human", "legacy_browser", "constructor", ["browser"]]) {
+  assert.equal(trafficOf({ traffic }), "legacy");
+}
 assert.equal(isAutomationTraffic("interaction"), false);
 assert.equal(isAutomationTraffic("browser"), false);
 assert.equal(isAutomationTraffic("legacy"), false);
@@ -153,24 +156,4 @@ try {
   else delete globalThis.sessionStorage;
 }
 
-const fetchBefore = globalThis.fetch;
-let feedCalls = 0;
-try {
-  globalThis.fetch = async (url) => {
-    feedCalls++;
-    assert.equal(url, "https://developers.google.com/static/crawling/ipranges/common-crawlers.json");
-    return Response.json({ prefixes: [{ ipv4Prefix: "192.0.2.0/24" }, { ipv6Prefix: "2001:db8::/48" }] });
-  };
-  assert.equal(await isVerifiedGoogleCrawler(chrome, "192.0.2.1"), false);
-  assert.equal(await isVerifiedGoogleCrawler(googlebot, null), false);
-  assert.equal(feedCalls, 0);
-  assert.deepEqual(await Promise.all([
-    isVerifiedGoogleCrawler(googlebot, "192.0.2.1"),
-    isVerifiedGoogleCrawler(googlebot, "2001:db8::1"),
-    isVerifiedGoogleCrawler(googlebot, "198.51.100.1"),
-  ]), [true, true, false]);
-  assert.equal(feedCalls, 1);
-} finally {
-  globalThis.fetch = fetchBefore;
-}
-console.log("PASS: visit attribution, evidence sanitization, traffic signals, document filtering, and Google crawler range matching.");
+console.log("PASS: visit attribution, evidence sanitization, traffic signals, document filtering, and tab sessions.");

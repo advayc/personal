@@ -101,11 +101,6 @@ export async function verifiedCrawlerTraffic(agent: string, ip: string | null) {
   return ranges?.check(ip, family === 6 ? "ipv6" : "ipv4") ? feed.kind : null;
 }
 
-export async function isVerifiedGoogleCrawler(agent: string, ip: string | null) {
-  const kind = await verifiedCrawlerTraffic(agent, ip);
-  return kind === "google" || kind === "google_inspection";
-}
-
 export function reportedAutomation(agent: string) {
   return Boolean(agent.trim()) && (isbot(agent) || isLinkPreview(agent) || OTHER_AUTOMATION.test(agent)
     || CRAWLER_FEEDS.some(({ agent: signature }) => signature.test(agent)));

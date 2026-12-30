@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setImmediate as settle } from "node:timers/promises";
 import test from "node:test";
 import { createVisitTracker } from "../src/lib/visits/browserView.ts";
-import { COLLECT_PATH, visitUuid } from "../src/lib/visits/shared.ts";
+import { visitUuid } from "../src/lib/visits/shared.ts";
 
 function events() {
   const listeners = new Map();
@@ -20,6 +20,7 @@ function events() {
 // Simulate document and network events without using a real site, timer, or analytics store.
 function browser(t) {
   const calls = [];
+  const requests = [];
   const retries = [];
   const storage = new Map();
   const window = { ...events(), setTimeout: (callback) => retries.push(callback) };
@@ -38,10 +39,7 @@ function browser(t) {
   replace("performance", { getEntriesByType: () => [navigation] });
   replace("sessionStorage", { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) });
   replace("fetch", async (url, options) => {
-    assert.equal(url, COLLECT_PATH);
-    assert.equal(options.method, "POST");
-    assert.equal(options.keepalive, true);
-    assert.equal(options.referrerPolicy, "origin");
+    requests.push({ url, options });
     calls.push(JSON.parse(options.body));
     return env.reply();
   });
@@ -64,6 +62,13 @@ function browser(t) {
     for (const [name, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else delete globalThis[name];
+    }
+    // The tracker catches fetch failures, so assert outside the mock.
+    for (const { url, options } of requests) {
+      assert.equal(url, "/api/visits/collect");
+      assert.equal(options.method, "POST");
+      assert.equal(options.keepalive, true);
+      assert.equal(options.referrerPolicy, "origin");
     }
   });
   return env;

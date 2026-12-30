@@ -1,6 +1,6 @@
 // Run against a local production build with node scripts/smoke-live-plots.mjs <origin>.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { mockSystemRequests, runBrowserSmoke } from "./browser-smoke.mjs";
 
 async function checkSample(chart) {
   const { lag, transitions } = await chart.evaluate(svg => {
@@ -20,19 +20,11 @@ async function checkSample(chart) {
   assert.ok(Number.isFinite(lag) && lag < 0.01, `plot marker differs from its sample by ${lag} SVG units`);
 }
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
+await runBrowserSmoke(async (browser, origin) => {
   const page = await browser.newPage({
     extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block", reducedMotion: "no-preference",
   });
-  await page.route("**/*", route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 204 });
-    return route.continue();
-  });
+  await mockSystemRequests(page, origin);
   await page.goto(origin + "/systems");
   for (const [id, slider] of [["kalman", "Kalman sensor noise"], ["pid", "PID target position"]]) {
     const study = page.locator("#" + id);
@@ -49,14 +41,19 @@ try {
     await chart.scrollIntoViewIfNeeded();
     await nextSample();
     await click("pause");
-    await study.getByRole("slider", { name: slider }).press("End");
+    const line = chart.locator(id === "kalman" ? ".kalman-estimate-line" : ".pid-target-line");
+    const before = await line.getAttribute("d");
+    const control = study.getByRole("slider", { name: slider });
+    await control.press("End");
+    assert.equal(await control.inputValue(), await control.getAttribute("max"));
+    assert.notEqual(await line.getAttribute("d"), before, slider + " should update the paused plot");
     await checkSample(chart);
     await click("restart");
+    if (id === "kalman") assert.match(await study.locator(".kalman-readout").textContent(), /frame 1\s*$/);
+    else assert.equal(await chart.locator(".pid-chart-head").getAttribute("cx"), "48");
     await checkSample(chart);
     await click("run");
     await nextSample();
   }
   console.log("PASS live Kalman and PID plot geometry, slider updates, restart and resume");
-} finally {
-  await browser.close();
-}
+});

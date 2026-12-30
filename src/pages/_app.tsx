@@ -25,8 +25,7 @@ const siteShareImage: ShareImage = {
   height: 630,
 };
 
-function HistoryControl({ path }: { path: string }) {
-  const archived = path === "/archive" || path.startsWith("/versions/");
+function HistoryControl({ path, archived }: { path: string; archived: boolean }) {
   const [open, setOpen] = useState(archived);
 
   useEffect(() => {
@@ -75,10 +74,11 @@ function DeferredMonitoring() {
 
 export default function App({ Component, pageProps }: AppProps<{ shareImage?: ShareImage }>) {
   const router = useRouter();
-  const tracker = router.isReady && <VisitTracking page={router.asPath} eligible={![ADMIN_PATH, "/404", "/500", "/_error"].includes(router.pathname)} />;
-  if (router.pathname === ADMIN_PATH) return <>{tracker}<Component {...pageProps} /></>;
-  const archived = router.pathname === "/archive" || router.pathname.startsWith("/versions/");
+  const admin = router.pathname === ADMIN_PATH;
   const errorPage = ["/404", "/500", "/_error"].includes(router.pathname);
+  const tracker = router.isReady && <VisitTracking page={router.asPath} eligible={!admin && !errorPage} />;
+  if (admin) return <>{tracker}<Component {...pageProps} /></>;
+  const archived = router.pathname === "/archive" || router.pathname.startsWith("/versions/");
   const url = pageUrl(router.asPath);
   const shareImage = pageProps.shareImage ?? siteShareImage;
   const shareImageUrl = pageUrl(shareImage.src);
@@ -109,7 +109,7 @@ export default function App({ Component, pageProps }: AppProps<{ shareImage?: Sh
       </Head>
 
       <Component {...pageProps} />
-      <HistoryControl path={router.pathname} />
+      <HistoryControl path={router.pathname} archived={archived} />
       <SelectionBox />
       {GA_MEASUREMENT_ID && <GoogleAnalytics measurementId={GA_MEASUREMENT_ID} />}
       <DeferredMonitoring />

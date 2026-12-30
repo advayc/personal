@@ -16,6 +16,9 @@ test("history belongs to one tab and new navigation discards its forward branch"
   act({ type: "move", by: -1 });
   act({ type: "navigate", url: "https://example.org/c" });
   assert.equal(state.tabs[0].pages.length, 2);
+  assert.equal(savedTabs(state)[0].url, "https://example.org/c");
+  act({ type: "move", by: 1 });
+  assert.equal(savedTabs(state)[0].url, "https://example.org/c");
   act({ type: "close", id: "1" });
   assert.equal(state.activeId, "2");
   assert.equal(savedTabs(state)[0].url, "https://example.org/b");

@@ -9,32 +9,9 @@ import Link from '@/components/Link';
 import Head from 'next/head';
 import { fileManifest } from '@/lib/fileManifest';
 import { calculateAge } from '@/utils/age';
-import { useArchiveAppearance, type BgStyle } from "@/components/versions/useArchiveAppearance";
+import { archiveBackgrounds, useArchiveAppearance } from "@/components/versions/useArchiveAppearance";
 
-const bgStyleConfig: Record<BgStyle, { image: string; size?: string }> = {
-  grid: {
-    image: 'linear-gradient(rgba(var(--accent-color-rgb),0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--accent-color-rgb),0.06) 1px, transparent 1px)',
-    size: '40px 40px'
-  },
-  dots: {
-    image: 'radial-gradient(circle at 1px 1px, rgba(var(--accent-color-rgb),0.16) 1px, transparent 0)',
-    size: '26px 26px'
-  },
-  none: { image: 'none' },
-  stripes: {
-    image: 'repeating-linear-gradient(-45deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.07) 12px, rgba(var(--accent-color-rgb),0.07) 13px)'
-  },
-  crosshatch: {
-    image: 'repeating-linear-gradient(0deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.05) 12px, rgba(var(--accent-color-rgb),0.05) 13px), repeating-linear-gradient(90deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.05) 12px, rgba(var(--accent-color-rgb),0.05) 13px)'
-  },
-  polka: {
-    image: 'radial-gradient(circle at 30% 30%, rgba(var(--accent-color-rgb),0.1) 2px, transparent 2px), radial-gradient(circle at 80% 80%, rgba(var(--accent-color-rgb),0.1) 2px, transparent 2px)',
-    size: '30px 30px'
-  },
-  diamond: {
-    image: 'repeating-linear-gradient(45deg, transparent, transparent 16px, rgba(var(--accent-color-rgb),0.04) 16px, rgba(var(--accent-color-rgb),0.04) 17px), repeating-linear-gradient(-45deg, transparent, transparent 16px, rgba(var(--accent-color-rgb),0.04) 16px, rgba(var(--accent-color-rgb),0.04) 17px)'
-  },
-};
+const bgStyleConfig = archiveBackgrounds("site");
 
 const Terminal = dynamic(() => import("@/components/Terminal"), { ssr: false });
 const DrawTerminal = dynamic(() => import("@/components/DrawTerminal"), { ssr: false });
@@ -171,7 +148,6 @@ export default function Archive() {
               <File
                 key={file.id}
                 setWindowOpen={() => openTerminal(file.id)}
-                className="px-1 sm:px-2"
                 filename={file.filename}
                 imageSrc={file.imageSrc}
                 id={file.id}

@@ -23,10 +23,16 @@ let candidates = [
 const originalFetch = globalThis.fetch;
 const originalReverse = Resolver.prototype.reverse;
 const originalResolve4 = Resolver.prototype.resolve4;
-Resolver.prototype.reverse = async () => ["example.org"];
+const reverseLookups = [];
+const requests = [];
+Resolver.prototype.reverse = async ip => {
+  reverseLookups.push(ip);
+  return ["example.org"];
+};
 Resolver.prototype.resolve4 = async () => [publicIp];
 globalThis.fetch = async (input, options) => {
   const url = new URL(input);
+  requests.push(url);
   if (url.href === torUrl) {
     paths.tor++;
     assert.equal(options.redirect, "error");
@@ -66,7 +72,8 @@ const originalSettings = settings.map((key) => process.env[key]);
 try {
   settings.forEach((key) => delete process.env[key]);
   assert.equal((await lookupIp("127.0.0.1")).public, false);
-  assert.deepEqual(paths, { tor: 0, ripe: 0, maxmind: 0 });
+  assert.deepEqual(requests, []);
+  assert.deepEqual(reverseLookups, []);
 
   const result = await lookupIp(publicIp);
   assert.equal(result.location.source, "ripestat");
@@ -75,6 +82,9 @@ try {
   assert.equal(result.location.accuracyRadiusKm, null);
   assert.equal(result.location.region, null);
   assert.equal(result.torExit, true);
+  assert.deepEqual(result.routing, { prefix: "142.112.0.0/12", origins: [] });
+  assert.deepEqual(reverseLookups, [publicIp]);
+  assert.deepEqual(result.reverseDns, { name: "example.org", confirmed: true });
   assert.equal(result.registration.country, "US");
   assert.equal(result.registration.organization, "Example Network");
 
@@ -98,6 +108,8 @@ try {
   process.env.MAXMIND_CITY_SERVICE = "geoip";
   const paid = await lookupIp(publicIp);
   assert.equal(paid.location.source, "maxmind-geoip");
+  assert.deepEqual(requests.filter(url => url.pathname.includes("/city/")).map(url => url.origin),
+    ["https://geolite.info", "https://geoip.maxmind.com"]);
 
   candidates = [{ ...candidates[2], city: "" }];
   upstreamStatus = 503;
@@ -123,6 +135,10 @@ try {
   assert.equal((await lookupIp(publicIp)).registration.organization, null);
   startAddress = "142.113.0.0";
   assert.equal((await lookupIp(publicIp)).registration, null);
+  for (const url of requests.filter(url => url.pathname.includes("/data/"))) {
+    assert.equal(url.origin, "https://stat.ripe.net");
+    assert.equal(url.searchParams.get("resource"), publicIp);
+  }
 } finally {
   globalThis.fetch = originalFetch;
   Resolver.prototype.reverse = originalReverse;

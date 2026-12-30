@@ -88,9 +88,12 @@ try {
 
   assert.deepEqual(await Promise.all([
     verifiedCrawlerTraffic(googlebot, "192.0.2.7"),
+    verifiedCrawlerTraffic(googlebot, "2001:db8:1::7"),
+    verifiedCrawlerTraffic(googlebot, "198.51.100.7"),
     verifiedCrawlerTraffic(inspection, "2001:db8:1::7"),
     verifiedCrawlerTraffic(otherGoogle, "192.0.2.7"),
-  ]), ["google", "google_inspection", "google"]);
+  ]), ["google", "google", null, "google_inspection", "google"]);
+  assert.equal(calls.size, 1);
   assert.equal(calls.get(`${base}common-crawlers.json`), 1);
   assert.equal(await verifiedCrawlerTraffic(inspection, "198.51.100.7"), null);
   assert.equal(await verifiedCrawlerTraffic(ads, "198.51.100.7"), "google");

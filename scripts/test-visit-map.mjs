@@ -282,7 +282,7 @@ test("street detail requests only visible, wrapped XYZ tiles without coordinates
 test("a city label moves around a pin, skips collisions and ignores off-screen names", () => {
   const cities = [["Kingston", 265, 150, 15], ["Other", 265, 150, 60], ["Offscreen", 590, 80, 30], ["Bath", 17, 80, 25]];
   const labels = cityLabels([{ x: 0, y: 0, side: EXTENT, data: { cities } }], size,
-    [{ x: 265, y: 150, radius: 22 }], false, ["Kingston"], 0);
+    [{ x: 265, y: 150, radius: 22 }], false, cityPriorities(["Kingston"]), 0);
   assert.deepEqual(labels.map((label) => label.name), ["Kingston", "Bath"]);
   assert.ok(Math.hypot(labels[0].dx, labels[0].dy) > 22);
 });
@@ -333,7 +333,7 @@ test("labels and dots collide across cell boundaries and respect the first overl
     ...[318, 478].flatMap((x) => [-21, 21].map((dx) => ({ x: x + dx, y: 235, radius: 10 }))),
     { x: 478, y: 212, radius: 8 },
   ];
-  const layout = (pins) => cityLabels([tile], { width: 620, height: 380 }, pins, false, [], 0)
+  const layout = (pins) => cityLabels([tile], { width: 620, height: 380 }, pins, false, cityPriorities([]), 0)
     .map(({ name, dx, dy, anchor }) => [name, dx, dy, anchor]);
   assert.deepEqual(layout(markers), [
     ["Wide city name", 7, 0, "start"], ["Pin", 18, 0, "start"], ["Move", 7, 0, "start"],

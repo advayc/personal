@@ -314,13 +314,9 @@ export const projects: Project[] = [
       duration: 21.6,
       caption: "simulated hand movements drive the OpenCV drawing app, with blue for the left hand and red for the right",
     },
-    thumbnail: "/projects/67-exhibition.png",
-    thumbnailAlt: "Advay presenting the drawing program at the TOK exhibition",
     image: "/projects/67-drawing.jpeg",
     imageWidth: 664,
     imageHeight: 1182,
-    thumbnailWidth: 1400,
-    thumbnailHeight: 803,
     imageAlt: "OpenCV drawing program running on a laptop at the exhibition",
     imageCaption: "the drawing program at my IB TOK exhibition · november 2025",
     gallery: [

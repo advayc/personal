@@ -164,7 +164,6 @@ function Contents({ headings }: { headings: Heading[] }) {
         {links}
       </details>
       <nav className="writing-toc" aria-label="On this page" ref={desktopNavRef}>
-        <span className="writing-toc-title">On this page</span>
         {links}
       </nav>
     </>

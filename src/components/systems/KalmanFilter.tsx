@@ -8,7 +8,6 @@ type Sample = {
   estimate: number;
   variance: number;
   gain: number;
-  velocity: number;
 };
 
 function sampleAt(k: number, sensorSigma: number) {
@@ -27,6 +26,7 @@ function track(tick: number, sensorSigma: number, processNoise: number): Sample[
   let p10 = 0;
   let p11 = 0.03;
   const q = processNoise * processNoise * 0.000012;
+  const measurementVariance = Math.pow(sensorSigma / 100, 2);
   const samples: Sample[] = [];
   for (let k = first; k <= tick; k++) {
     const sample = sampleAt(k, sensorSigma);
@@ -36,7 +36,6 @@ function track(tick: number, sensorSigma: number, processNoise: number): Sample[
     const a01 = p01 + p11;
     const a10 = p10 + p11;
     const a11 = p11 + q;
-    const measurementVariance = Math.pow(sensorSigma / 100, 2);
     const innovationVariance = a00 + measurementVariance;
     const gain0 = a00 / innovationVariance;
     const gain1 = a10 / innovationVariance;
@@ -53,7 +52,6 @@ function track(tick: number, sensorSigma: number, processNoise: number): Sample[
       estimate: position,
       variance: Math.max(0, p00),
       gain: gain0,
-      velocity,
     });
   }
   return samples;

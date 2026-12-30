@@ -143,10 +143,8 @@ export default function PhoneShowcase({
                 <Image key={key} src={frame.src} alt={frame === screen ? frame.title : ""}
                   aria-hidden={frame !== screen} data-current={frame === screen}
                   width={width} height={height}
-                  sizes="(max-width: 660px) 72vw, 720px"
-                  quality={100}
                   unoptimized
-                  priority={frame === flows[0].screens[0] || frame === screen}
+                  priority={frame === screen}
                   loading={frame === screen ? "eager" : "lazy"}
                 />
               ))}

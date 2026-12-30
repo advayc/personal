@@ -50,10 +50,8 @@ export function Internet({ focused, ...props }: InternetProps) {
   const [bookmarks] = useState(readBookmarks);
   const [revision, refresh] = useReducer(n => n + 1, 0);
   const [loaded, setLoaded] = useState('');
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const frameKey = JSON.stringify([activeId, active.index, currentUrl, revision]);
-  const isLoading = currentUrl !== blank && loaded !== frameKey && !failed;
+  const isLoading = currentUrl !== blank && loaded !== frameKey;
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,18 +65,7 @@ export function Internet({ focused, ...props }: InternetProps) {
 
   useEffect(() => {
     setLoaded('');
-    setFailed(false);
-    setAttempt(0);
   }, [frameKey]);
-
-  useEffect(() => {
-    if (!failed || attempt >= 2) return;
-    const timer = window.setTimeout(() => {
-      setFailed(false);
-      setAttempt(n => n + 1);
-    }, 1000 * (attempt + 1));
-    return () => window.clearTimeout(timer);
-  }, [failed, attempt, frameKey]);
 
   function navigateToUrl(input: string) {
     if (input.trim()) dispatch({ type: 'navigate', url: resolveUrl(input, location.origin) });
@@ -264,12 +251,11 @@ export function Internet({ focused, ...props }: InternetProps) {
           <>
             <iframe
               ref={iframeRef}
-              key={frameKey + ':' + attempt}
+              key={frameKey}
               src={`/api/proxy?url=${encodeURIComponent(currentUrl)}`}
               className="w-full h-full border-0"
               title="Web Content"
               onLoad={() => setLoaded(frameKey)}
-              onError={() => setFailed(true)}
               // Disallow top navigation to prevent frame-busting redirects
               sandbox="allow-scripts allow-forms allow-popups allow-pointer-lock allow-modals"
               allow="geolocation; microphone; camera; midi; accelerometer; gyroscope; payment; encrypted-media; usb"
@@ -284,7 +270,7 @@ export function Internet({ focused, ...props }: InternetProps) {
       <div className="bg-gradient-to-b from-[#e8e8e8] to-[#d4d4d4] border-t border-[#999] px-3 py-1">
         <div className="flex items-center justify-between text-xs text-[#333]">
           <span>
-            {failed ? 'Failed to load' : isLoading ? 'Loading...' : 'Done'}
+            {isLoading ? 'Loading...' : 'Done'}
           </span>
           <span>
             {tabs.length} tab{tabs.length !== 1 ? 's' : ''}

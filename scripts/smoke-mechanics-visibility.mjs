@@ -1,11 +1,8 @@
 // Run against a local production build with node scripts/smoke-mechanics-visibility.mjs <origin>.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
+await runBrowserSmoke(async (browser, origin) => {
   const page = await browser.newPage({
     viewport: { width: 390, height: 736 },
     reducedMotion: "no-preference",
@@ -50,6 +47,4 @@ try {
     }
   }
   console.log("PASS watch and gearbox pause outside either edge and resume on partial visibility");
-} finally {
-  await browser.close();
-}
+});
