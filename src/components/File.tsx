@@ -2,7 +2,6 @@ import Image from 'next/image';
 
 interface FileProps {
   setWindowOpen: () => void;
-  className: string;
   filename: string;
   imageSrc: string;
   id?: string;
@@ -12,7 +11,6 @@ interface FileProps {
 
 export default function File({
   setWindowOpen,
-  className,
   filename,
   imageSrc,
   id,
@@ -28,7 +26,7 @@ export default function File({
       onFocus={onPrefetch}
     >
       <button
-        className={`custom-focus w-full ${className}`}
+        className="custom-focus w-full px-1 sm:px-2"
         onClick={event => { if (event.detail < 2) setWindowOpen(); }}
       >
         <Image

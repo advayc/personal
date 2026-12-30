@@ -1,11 +1,8 @@
 // Run against a local production build with node scripts/smoke-theme.mjs <origin>.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
+await runBrowserSmoke(async (browser, origin) => {
   const page = await browser.newPage({ extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block" });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -36,6 +33,4 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-} finally {
-  await browser.close();
-}
+});

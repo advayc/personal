@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { IconType } from 'react-icons';
 import { FaHouse, FaXTwitter, FaLinkedin, FaGithub, FaFile, FaEnvelope, FaCode, FaCheck, FaSun, FaMoon, FaRotateLeft } from 'react-icons/fa6';
 import { backgroundStyles, type Appearance } from './useArchiveAppearance';
 
@@ -10,25 +11,30 @@ interface CommandPaletteProps {
 }
 
 interface ActionItem {
-  id: string;
+  Icon: IconType;
   label: string;
   description?: string;
-  shortcut?: string;
+  shortcut: string;
   onSelect: () => void;
 }
 
 const actions: ActionItem[] = [
-  { id: 'home', label: 'Go to Home', description: 'About me and what I\'m up to', shortcut: 'Shift+H', onSelect: () => { window.location.href = '/versions/2'; } },
-  { id: 'x', label: 'X Profile', shortcut: 'Shift+X', onSelect: () => window.open('https://x.com/advay_c', '_blank') },
-  { id: 'linkedin', label: 'LinkedIn Profile', shortcut: 'Shift+L', onSelect: () => window.open('https://www.linkedin.com/in/advay/', '_blank') },
-  { id: 'github', label: 'GitHub Profile', shortcut: 'Shift+G', onSelect: () => window.open('https://github.com/advayc', '_blank') },
-  { id: 'resume', label: 'Resume', shortcut: 'Shift+R', onSelect: () => window.open('/advay_resume.pdf', '_blank') },
-  { id: 'email', label: 'Email', shortcut: 'Shift+E', onSelect: () => window.open('mailto:me@advay.ca', '_self') },
-  { id: 'repo', label: 'Website Repository', shortcut: 'Shift+C', onSelect: () => window.open('https://github.com/advayc/personal', '_blank') }
+  { Icon: FaHouse, label: 'Go to Home', description: 'About me and what I\'m up to', shortcut: 'H', onSelect: () => { window.location.href = '/versions/2'; } },
+  { Icon: FaXTwitter, label: 'X Profile', shortcut: 'X', onSelect: () => window.open('https://x.com/advay_c', '_blank') },
+  { Icon: FaLinkedin, label: 'LinkedIn Profile', shortcut: 'L', onSelect: () => window.open('https://www.linkedin.com/in/advay/', '_blank') },
+  { Icon: FaGithub, label: 'GitHub Profile', shortcut: 'G', onSelect: () => window.open('https://github.com/advayc', '_blank') },
+  { Icon: FaFile, label: 'Resume', shortcut: 'R', onSelect: () => window.open('/advay_resume.pdf', '_blank') },
+  { Icon: FaEnvelope, label: 'Email', shortcut: 'E', onSelect: () => window.open('mailto:me@advay.ca', '_self') },
+  { Icon: FaCode, label: 'Website Repository', shortcut: 'C', onSelect: () => window.open('https://github.com/advayc/personal', '_blank') }
 ];
 
+const colorGroups = [
+  { field: 'accentColor', label: 'Accent', colors: ['#22D3EE', '#F472B6', '#A78BFA', '#34D399', '#F59E0B', '#F87171', '#4ADE80', '#38BDF8', '#E879F9', '#FB923C'] },
+  { field: 'bgColor', label: 'Background', colors: ['#171717', '#0a0a0a', '#1b1917', '#201c1c', '#101010', '#111827', '#0f172a', '#0b1020', '#000000'] },
+] as const;
+
 const CommandPalette: React.FC<CommandPaletteProps> = ({ appearance, update, reset, onClose }) => {
-  const { accentColor, fontFamily, bgStyle, bgColor, theme, textTransform } = appearance;
+  const { fontFamily, bgStyle, theme, textTransform } = appearance;
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(0);
   const [activeTab, setActiveTab] = useState<'nav' | 'settings'>('nav');
@@ -44,7 +50,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ appearance, update, res
       if (e.key === 'Escape') onClose();
       if (e.key === 'Shift') setShiftHeld(true);
       if (e.shiftKey) {
-        const action = actions.find(a => a.shortcut?.toLowerCase() === `shift+${e.key.toLowerCase()}`);
+        const action = actions.find(a => a.shortcut === e.key.toUpperCase());
         if (action) {
           e.preventDefault();
           action.onSelect();
@@ -97,50 +103,31 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ appearance, update, res
               <span>Navigation</span>
               <span className="h-px flex-1 bg-white/10" />
             </div>
-            {filtered.map((a, idx) => (
+            {filtered.map(({ Icon, label, description, shortcut, onSelect }, idx) => (
               <button
-                key={a.id}
-                onClick={a.onSelect}
+                key={shortcut}
+                onClick={onSelect}
                 className={`group w-full flex items-center justify-between px-4 py-3 text-left text-sm transition-colors ${idx === highlighted ? 'bg-white/10' : 'hover:bg-white/5'} text-white/90`}
                 onMouseEnter={() => setHighlighted(idx)}
               >
                 <div className="flex flex-col">
                   <span className="font-medium tracking-tight flex items-center gap-2 text-white">
-                    {a.id==='home' && <FaHouse className="opacity-70" />}
-                    {a.id==='x' && <FaXTwitter className="opacity-70" />}
-                    {a.id==='linkedin' && <FaLinkedin className="opacity-70" />}
-                    {a.id==='github' && <FaGithub className="opacity-70" />}
-                    {a.id==='resume' && <FaFile className="opacity-70" />}
-                    {a.id==='email' && <FaEnvelope className="opacity-70" />}
-                    {a.id==='repo' && <FaCode className="opacity-70" />}
-                    {a.label}
+                    <Icon className="opacity-70" />
+                    {label}
                   </span>
-                  {a.description && <span className="text-white/45 text-[11px] mt-0.5 leading-snug pl-6">{a.description}</span>}
+                  {description && <span className="text-white/45 text-[11px] mt-0.5 leading-snug pl-6">{description}</span>}
                 </div>
-                {a.shortcut && (
-                  <div className="flex items-center gap-1 select-none">
-                    {a.shortcut
-                      .toLowerCase()
-                      .split('+')
-                      .filter(part => !(part.trim() === 'shift' && shiftHeld))
-                      .map((part, idx, arr) => {
-                        const isModifier = part.trim() === 'shift';
-                        const capClasses = isModifier
-                          ? 'px-2 py-1 rounded-lg'
-                          : 'min-w-[28px] h-7 rounded-md flex items-center justify-center';
-                        return (
-                          <React.Fragment key={idx}>
-                            <span className={`flex gap-1 text-[11px] font-mono bg-white/5 rounded-md p-1 ${capClasses}`}>
-                              {isModifier ? part.trim() : part.trim().toUpperCase()}
-                            </span>
-                            {idx < arr.length - 1 && (
-                              <span className="text-white/50 text-xs">+</span>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                  </div>
-                )}
+                <div className="flex items-center gap-1 select-none">
+                  {!shiftHeld && (
+                    <>
+                      <span className="flex gap-1 text-[11px] font-mono bg-white/5 px-2 py-1 rounded-md">shift</span>
+                      <span className="text-white/50 text-xs">+</span>
+                    </>
+                  )}
+                  <span className="flex gap-1 text-[11px] font-mono bg-white/5 rounded-md p-1 min-w-[28px] h-7 items-center justify-center">
+                    {shortcut}
+                  </span>
+                </div>
               </button>
             ))}
             {filtered.length === 0 && (
@@ -150,65 +137,37 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ appearance, update, res
         )}
         {activeTab==='settings' && (
           <div className="flex-1 overflow-y-auto py-4 space-y-6 px-5 text-xs text-white/80">
-            <section>
-              <h4 className="text-[10px] uppercase tracking-wider text-white/40 mb-2">Accent Color</h4>
-              <div className="flex flex-wrap gap-2 items-center">
-                {['#22D3EE','#F472B6','#A78BFA','#34D399','#F59E0B','#F87171','#4ADE80','#38BDF8','#E879F9','#FB923C'].map(c => (
-                  <button
-                    key={c}
-                    onClick={() => update({ accentColor: c })}
-                    className={`w-7 h-7 rounded-lg border border-white/10 hover:scale-110 transition relative ${accentColor===c?'ring-2 ring-offset-1 ring-offset-[#121212] ring-white/70':''}`}
-                    style={{ background: c }}
-                    aria-label={`Set accent ${c}`}
-                  >
-                    {accentColor===c && <FaCheck className="absolute inset-0 m-auto text-white drop-shadow" />}
-                  </button>
-                ))}
-                {/* Custom picker */}
-                <div className="relative group">
-                  <input
-                    type="color"
-                    className="opacity-0 absolute inset-0 cursor-pointer"
-                    aria-label="Pick custom accent color"
-                    onChange={e => update({ accentColor: e.target.value })}
-                    value={accentColor}
-                  />
-                  <div className="w-7 h-7 rounded-lg border border-white/10 flex items-center justify-center text-[10px] font-mono bg-[#1c1c1c] hover:bg-[#222] cursor-pointer">
-                    +
+            {colorGroups.map(({ field, label, colors }) => (
+              <section key={field}>
+                <h4 className="text-[10px] uppercase tracking-wider text-white/40 mb-2">{label} Color</h4>
+                <div className="flex flex-wrap gap-2 items-center">
+                  {colors.map(color => (
+                    <button
+                      key={color}
+                      onClick={() => update({ [field]: color })}
+                      className={`w-7 h-7 rounded-lg border border-white/10 hover:scale-110 transition relative ${appearance[field] === color ? 'ring-2 ring-offset-1 ring-offset-[#121212] ring-white/70' : ''}`}
+                      style={{ background: color }}
+                      aria-label={`Set ${label.toLowerCase()} ${color}`}
+                      title={field === 'bgColor' ? color : undefined}
+                    >
+                      {appearance[field] === color && <FaCheck className="absolute inset-0 m-auto text-white drop-shadow" />}
+                    </button>
+                  ))}
+                  <div className="relative group">
+                    <input
+                      type="color"
+                      className="opacity-0 absolute inset-0 cursor-pointer"
+                      aria-label={`Pick custom ${label.toLowerCase()} color`}
+                      onChange={e => update({ [field]: e.target.value })}
+                      value={appearance[field]}
+                    />
+                    <div className="w-7 h-7 rounded-lg border border-white/10 flex items-center justify-center text-[10px] font-mono bg-[#1c1c1c] hover:bg-[#222] cursor-pointer">
+                      +
+                    </div>
                   </div>
                 </div>
-              </div>
-            </section>
-            <section>
-              <h4 className="text-[10px] uppercase tracking-wider text-white/40 mb-2">Background Color</h4>
-              <div className="flex flex-wrap gap-2 items-center">
-                {['#171717','#0a0a0a','#1b1917','#201c1c','#101010','#111827','#0f172a','#0b1020','#000000'].map(c => (
-                  <button
-                    key={c}
-                    onClick={() => update({ bgColor: c })}
-                    className={`w-7 h-7 rounded-lg border border-white/10 hover:scale-110 transition relative ${bgColor===c?'ring-2 ring-offset-1 ring-offset-[#121212] ring-white/70':''}`}
-                    style={{ background: c }}
-                    aria-label={`Set background ${c}`}
-                    title={c}
-                  >
-                    {bgColor===c && <FaCheck className="absolute inset-0 m-auto text-white drop-shadow" />}
-                  </button>
-                ))}
-                {/* Custom picker */}
-                <div className="relative group">
-                  <input
-                    type="color"
-                    className="opacity-0 absolute inset-0 cursor-pointer"
-                    aria-label="Pick custom background color"
-                    onChange={e => update({ bgColor: e.target.value })}
-                    value={bgColor}
-                  />
-                  <div className="w-7 h-7 rounded-lg border border-white/10 flex items-center justify-center text-[10px] font-mono bg-[#1c1c1c] hover:bg-[#222] cursor-pointer">
-                    +
-                  </div>
-                </div>
-              </div>
-            </section>
+              </section>
+            ))}
             <section>
               <h4 className="text-[10px] uppercase tracking-wider text-white/40 mb-2">Font Family</h4>
               <div className="grid sm:grid-cols-2 gap-2">

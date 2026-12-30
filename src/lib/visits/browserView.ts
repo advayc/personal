@@ -12,7 +12,7 @@ function navigationType() {
 function landingEvidence(previousPath?: string) {
   const url = new URL(window.location.href);
   return {
-    ...(previousPath ? { internal: true, previousPath: isPortfolioPage(previousPath) ? previousPath : null }
+    ...(previousPath ? { internal: true, previousPath }
       : landingReferrerEvidence(document.referrer, url.hostname)),
     ...landingCampaignEvidence(url.searchParams),
   };
@@ -90,15 +90,16 @@ export function createVisitTracker() {
   let lastPath: string | undefined;
   let view: ReturnType<typeof createView> | undefined;
 
+  function reset() {
+    lastPath = undefined;
+    view = undefined;
+    documentView.id = undefined;
+    documentView.visiblePath = undefined;
+  }
+
   return function observe(path: string, eligible: boolean) {
     if (window.location.pathname !== path) return;
-    if (browserOptsOut()) {
-      lastPath = undefined;
-      view = undefined;
-      documentView.id = undefined;
-      documentView.visiblePath = undefined;
-      return;
-    }
+    if (browserOptsOut()) return reset();
     const previous = lastPath;
     lastPath = path;
     if (!eligible || !isPortfolioPage(path)) {
@@ -149,13 +150,7 @@ export function createVisitTracker() {
 
     function onPageShow(event: PageTransitionEvent) {
       if (!event.persisted || !suspended) return;
-      if (browserOptsOut()) {
-        documentView.id = undefined;
-        documentView.visiblePath = undefined;
-        lastPath = undefined;
-        view = undefined;
-        return;
-      }
+      if (browserOptsOut()) return reset();
       // A restored document retains its old URL and referrer. Neither is a new referral.
       suspended = false;
       view = createView(documentView, path, "restore");

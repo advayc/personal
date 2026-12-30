@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-export function useLive(
-  draw: (seconds: number, dt: number) => void,
-  enabled = true,
-) {
+export function useLive(draw: (dt: number) => void, enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const callback = useRef(draw);
   callback.current = draw;
@@ -11,15 +8,13 @@ export function useLive(
     if (!el) return;
     let raf = 0,
       visible = false,
-      last = 0,
-      time = 0;
+      last = 0;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (now: number) => {
       if (!visible || !enabled || reduced.matches) return;
       const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
       last = now;
-      time += dt;
-      callback.current(time, dt);
+      callback.current(dt);
       raf = requestAnimationFrame(tick);
     };
     const sync = () => {

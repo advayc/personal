@@ -67,6 +67,8 @@ try {
     assert.ok(await db.zCard(key) < capacity - 20, "Use a small disposable fixture");
     assert.equal(await db.zCount(key, "-inf", Date.now() - 30 * 86_400_000 + 60_000), 0, "Use fresh fixture data");
   }
+  const streamSizes = () => Promise.all(Object.keys(streams).map(name => db.zCard(`${namespace}:${name}`)));
+  const beforeExclusions = await streamSizes();
   const crossSite = { origin: "https://other.invalid", "sec-fetch-site": "cross-site" };
   await post("admin", { action: "login" }, 403, crossSite);
   const denied = await post("admin", { action: "login", password: "incorrect" }, 303);
@@ -80,7 +82,7 @@ try {
   for (const headers of [{ dnt: "1" }, { "sec-gpc": "1" }, auth, { "user-agent": "LinkedInBot/1.0" }]) {
     await post("collect", view({ requestReceipt: true }), 204, headers);
   }
-  assert.equal((await rows()).length, 0, "Excluded requests must not enter any stream");
+  assert.deepEqual(await streamSizes(), beforeExclusions, "Excluded requests must not enter any stream");
 
   const first = view({
     requestReceipt: true, sequence: 1, referrer: "jobs.ashbyhq.com", referrerPath: "/example/123",
@@ -114,6 +116,7 @@ try {
   await post("collect", update, 204, { "sec-gpc": "1" });
   assert.equal((await rows())[0].visit.traffic, "browser");
   await post("collect", update, 204);
+  assert.equal((await rows())[0].visit.traffic, "interaction");
   await post("collect", update, 204);
   const upgraded = await rows();
   assert.equal(upgraded.length, 1);

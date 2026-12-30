@@ -1,5 +1,4 @@
 export function calculateAge(birthDate: Date): number {
-  // Get current date in EST
   const now = new Date();
   const estTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
   
@@ -13,7 +12,6 @@ export function calculateAge(birthDate: Date): number {
   
   let age = currentYear - birthYear;
   
-  // Check if birthday hasn't occurred this year
   if (currentMonth < birthMonth || (currentMonth === birthMonth && currentDay < birthDay)) {
     age--;
   }

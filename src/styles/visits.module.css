@@ -40,7 +40,7 @@
 .tools { gap: 10px 20px; }
 .active { margin: 0; min-width: 0; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); max-width: 100%; overflow-wrap: anywhere; font-size: 13px; }
-.chip[aria-current], .chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.chip[aria-current] { color: var(--accent); border-color: var(--accent); }
 .chip span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chip[aria-current] span { color: inherit; }
 .chip svg, .copy svg { width: 13px; height: 13px; }
@@ -103,7 +103,7 @@
 .recent summary:hover, .recent summary:focus-visible { color: var(--accent); }
 .when, .visitCell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .recent time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.visitCell > :nth-child(n + 2), .visitCell small { color: var(--muted); font-size: 13px; }
+.visitCell > :nth-child(n + 2) { color: var(--muted); font-size: 13px; }
 .visitCell code, .expanded code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; letter-spacing: -.02em; }
 .visitCell > code:nth-child(2) { font-size: 13px; user-select: all; }
 .metaItem { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }

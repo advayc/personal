@@ -236,7 +236,7 @@ export function AtlasCanvas({ label, pins, country = "", position, setPosition, 
             : "OpenStreetMap receives the visible area and your connection IP. The visitor’s IP stays private."}</span>
         </div>
       )}
-      {!pins.length && overview && !loading && !failed && !boundary && <small>No country outline available.</small>}
+      {!pins.length && !loading && !failed && !boundary && <small>No country outline available.</small>}
     </>
   );
 }

@@ -60,9 +60,6 @@
 }
 .playback button:first-child, .drive { background: #263d31; color: #fff; }
 .playback button:hover:not(:disabled), .drive:hover { border-color: var(--accent); }
-.playback button:disabled { opacity: .4; }
-.timeline label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.timeline input { grid-column: 1 / -1; width: 100%; height: 34px; margin: 0; accent-color: var(--accent); }
 
 .controls { padding: 17px; display: grid; align-content: start; gap: 11px; border-left: 1px solid var(--line); }
 .objective { display: grid; gap: 5px; font-size: 13px; }

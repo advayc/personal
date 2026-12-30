@@ -5,7 +5,8 @@ import { useLive, useReducedMotion } from "./useLive";
 const bearing = (r: number, n = 12) =>
   `<circle r="${r}" class="movement-hub"/><circle r="${r - 3}" class="movement-well"/>${Array.from({ length: n }, (_, i) => `<circle cx="${Math.cos((i * 2 * Math.PI) / n) * (r - 1.5)}" cy="${Math.sin((i * 2 * Math.PI) / n) * (r - 1.5)}" r=".7" class="bearing-ball"/>`).join("")}`;
 function wheel(r: number, n: number) {
-  return `<path d="${gearPath(n, r)}" transform="translate(0 1.5)" class="gear-thickness"/><path d="${gearPath(n, r)}" class="precision-gear"/>${Array.from({ length: 6 }, (_, i) => `<circle cx="${Math.cos((i * Math.PI) / 3) * (r * 0.62)}" cy="${Math.sin((i * Math.PI) / 3) * (r * 0.62)}" r="${r * 0.13}" class="movement-well"/>`).join("")}${bearing(6, 8)}<path d="M-2 0h4" class="gear-engraving"/>`;
+  const profile = gearPath(n, r);
+  return `<path d="${profile}" transform="translate(0 1.5)" class="gear-thickness"/><path d="${profile}" class="precision-gear"/>${Array.from({ length: 6 }, (_, i) => `<circle cx="${Math.cos((i * Math.PI) / 3) * (r * 0.62)}" cy="${Math.sin((i * Math.PI) / 3) * (r * 0.62)}" r="${r * 0.13}" class="movement-well"/>`).join("")}${bearing(6, 8)}<path d="M-2 0h4" class="gear-engraving"/>`;
 }
 function GearArt() {
   let s = `<g transform="translate(300 202)"><rect x="-145" y="-139" width="290" height="278" rx="18" class="gearbox-base"/><rect x="-132" y="-126" width="264" height="252" rx="14" class="gearbox-recess"/>`;
@@ -23,10 +24,11 @@ function GearArt() {
     s += `<circle cx="${x}" cy="${y}" r="1.15" class="gearbox-bearing-ball"/>`;
   }
   const planetRadius = 49;
+  const gear = wheel(24.5, 18);
   s += `<g data-part="carrier"><g data-carrier><path d="M-10 -4L-${planetRadius - 7} -4A7 7 0 0 0 -${planetRadius - 7} 4L-10 4Z M10 -4L${planetRadius - 7} -4A7 7 0 0 1 ${planetRadius - 7} 4L10 4Z M-4 -10V-${planetRadius - 7}A7 7 0 0 1 4 -${planetRadius - 7}V-10Z" class="gear-carrier-arm"/><path d="M-4 10V${planetRadius - 7}A7 7 0 0 0 4 ${planetRadius - 7}V10Z" class="gear-carrier-arm"/>${[0, 120, 240].map((a) => `<g transform="rotate(${a})"><circle cy="${planetRadius}" r="7.5" class="gear-carrier-pin"/><circle cy="${planetRadius}" r="3.1" class="gearbox-bearing-inner"/></g>`).join("")}<circle r="12" class="gear-carrier-hub"/><circle r="5" class="gearbox-bearing-inner"/></g></g>`;
   s += `<g data-part="ring"><g data-ring><path d="M98 0A98 98 0 1 1 -98 0A98 98 0 1 1 98 0Z ${gearPath(54, 75)}" fill-rule="evenodd" class="precision-gear gearbox-ring"/>${Array.from({ length: 24 }, (_, i) => { const a = (i * Math.PI) / 12; return `<circle cx="${Math.cos(a) * 89}" cy="${Math.sin(a) * 89}" r="1.6" class="gearbox-relief"/>`; }).join("")}<circle r="93" class="gearbox-ring-edge"/></g></g>`;
-  s += `<g data-part="sun"><g data-sun>${wheel(24.5, 18)}</g></g>`;
-  s += `<g data-part="planets"><g data-planets>${[0, 120, 240].map((a) => `<g transform="rotate(${a}) translate(0 ${planetRadius})"><g data-planet>${wheel(24.5, 18)}</g></g>`).join("")}</g></g>`;
+  s += `<g data-part="sun"><g data-sun>${gear}</g></g>`;
+  s += `<g data-part="planets"><g data-planets>${[0, 120, 240].map((a) => `<g transform="rotate(${a}) translate(0 ${planetRadius})"><g data-planet>${gear}</g></g>`).join("")}</g></g>`;
   // The removable top bearing plate slides aside in the plan view to expose the gear mesh.
   s += `<g data-bearing-cover><path d="M103 0A103 103 0 1 1 -103 0A103 103 0 1 1 103 0Z M98 0A98 98 0 1 0 -98 0A98 98 0 1 0 98 0Z" fill-rule="evenodd" class="movement-bridge gearbox-cover-ring"/>${[0, 120, 240].map((a) => `<g transform="rotate(${a})"><path d="M-5 7L-4 93H4L5 7Z" class="movement-bridge gearbox-cover-spoke"/><circle cy="90" r="4" class="gearbox-cover-rivet"/></g>`).join("")}${bearing(15, 24)}<circle r="6" class="gearbox-bearing-inner"/></g></g>`;
   return s;
@@ -69,7 +71,7 @@ export function Planetary() {
         el.setAttribute("transform", `rotate(${a.planetRelative})`),
       );
   };
-  const ref = useLive((_, dt) => draw(dt * rpm * 6), running && rpm !== 0),
+  const ref = useLive((dt) => draw(dt * rpm * 6), running && rpm !== 0),
     paintRef = useRef(draw);
   paintRef.current = draw;
   useEffect(() => {

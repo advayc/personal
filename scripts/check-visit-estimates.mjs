@@ -79,7 +79,7 @@ try {
     reply = "hold";
     const pending = page.waitForRequest("**/api/visits/lookup");
     await toggle();
-    await pending;
+    return pending;
   };
 
   for (reply of ["denied", "offline", "missing"]) {
@@ -87,8 +87,10 @@ try {
     await first.getByText(reply === "missing" ? /No saved or local/ : /local city check failed/).waitFor();
     await close();
   }
-  await startPending();
+  const lookup = await startPending();
+  const cancelled = page.waitForEvent("requestfailed", req => req === lookup);
   await close();
+  await cancelled;
   reply = "success";
   await open();
   held.resolve();

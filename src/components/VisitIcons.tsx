@@ -8,7 +8,7 @@ import {
   SiKakaotalk, SiLine, SiLinktree, SiMastodon, SiMedium, SiMeetup, SiMessenger, SiMonster, SiNaver, SiNotion, SiOpenai,
   SiPerplexity, SiPinterest, SiProducthunt, SiQuora, SiReddit, SiSignal, SiSlack, SiSnapchat, SiSpotify, SiStackoverflow,
   SiStartpage, SiSubstack, SiTelegram, SiThreads, SiTumblr, SiTwitch, SiVimeo, SiVk, SiWechat, SiWellfound, SiWhatsapp,
-  SiWikipedia, SiWorkplace, SiX, SiYcombinator, SiYoutube, SiZoom,
+  SiWikipedia, SiX, SiYcombinator, SiYoutube, SiZoom,
 } from "react-icons/si";
 
 const SOURCE_ICONS: Record<string, IconType> = {
@@ -89,22 +89,16 @@ const SOURCE_ICONS: Record<string, IconType> = {
   meetup: SiMeetup,
   linktree: SiLinktree,
   notion: SiNotion,
-  workplace: SiWorkplace,
-};
-
-// Sources without a brand logo fall back to the icon that fits their kind.
-const KIND_FALLBACK: Record<string, IconType> = {
+  other: FiGlobe,
   ziprecruiter: FiBriefcase,
   dice: FiBriefcase,
   simplyhired: FiBriefcase,
   builtin: FiBriefcase,
   workday: FiBriefcase,
-  yandex: FiGlobe,
-  viber: FiLink,
 };
 
 export function SourceIcon({ source }: { source: string }) {
-  const Icon = SOURCE_ICONS[source] ?? KIND_FALLBACK[source] ?? (source === "other" ? FiGlobe : FiLink);
+  const Icon = SOURCE_ICONS[source] ?? FiLink;
   return <Icon aria-hidden="true" />;
 }
 

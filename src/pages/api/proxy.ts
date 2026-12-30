@@ -1,5 +1,23 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 
+const searchOrigins = [
+  'https://www.bing.com', 'https://bing.com', 'http://www.bing.com', 'http://bing.com',
+  'https://www.google.com', 'https://google.com', 'http://www.google.com', 'http://google.com',
+];
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function upstreamUrl(url: URL | null) {
+  if (!url || url.username || url.password || !['http:', 'https:'].includes(url.protocol)) return;
+  const origin = searchOrigins.find(candidate => candidate === url.origin);
+  if (!origin) return;
+
+  // A pathname starting with // must remain a path on the selected origin.
+  const upstream = new URL(origin);
+  upstream.pathname = url.pathname;
+  upstream.search = url.search;
+  return upstream;
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const isRead = req.method === 'GET' || req.method === 'HEAD';
   if (isRead && res.destroyed) return;
@@ -11,24 +29,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   let target: string | undefined = rawTarget;
 
-  if (typeof target === 'string') {
-    let prev = null;
-    let cur = target;
-    for (let i = 0; i < 4; i++) {
+  if (target) {
+    // Older links encoded the whole URL more than once. Leave escapes inside it intact.
+    for (let i = 0; i < 4 && !/^https?:\/\//i.test(target); i++) {
       try {
-        const decoded = decodeURIComponent(cur);
-        if (decoded === cur || decoded === prev) break;
-        prev = cur;
-        cur = decoded;
-      } catch (e) {
+        const decoded = decodeURIComponent(target);
+        if (decoded === target) break;
+        target = decoded;
+      } catch {
         break;
       }
     }
-    target = cur.replace(/&amp;/gi, '&')
-                .replace(/&lt;/gi, '<')
-                .replace(/&gt;/gi, '>')
-                .replace(/&quot;/gi, '"')
-                .replace(/&apos;/gi, "'");
+    target = target.replace(/&(amp|lt|gt|quot|apos);/gi, (_, name: string) => entities[name.toLowerCase()]);
   }
 
   if (!target) {
@@ -36,85 +48,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return;
   }
 
-  let parsedTarget: URL;
-  try {
-    parsedTarget = new URL(target);
-  } catch {
+  const requested = URL.parse(target);
+  if (!requested) {
     return res.status(400).json({ error: 'Invalid target URL' });
   }
-
-  if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
+  if (requested.protocol !== 'http:' && requested.protocol !== 'https:') {
     return res.status(400).json({ error: 'Only HTTP(S) URLs are allowed' });
   }
 
-  const hostname = parsedTarget.hostname.toLowerCase();
-  const allowedDomains = ['bing.com', 'google.com'];
-  const isAllowedHost = allowedDomains.some(
-    (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
-  );
-
-  const isIPv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname);
-  const isIPv6 = hostname.includes(':');
-  const isLocalhost = hostname === 'localhost';
-
-  if (!isAllowedHost || isIPv4 || isIPv6 || isLocalhost) {
-    return res.status(400).json({ error: 'Target host is not allowed' });
-  }
-
-  const safeTarget = parsedTarget.toString();
-  
-  if (!target) {
-    if (req.query.q || req.query.search) {
-      const searchQuery = req.query.q || req.query.search;
-      target = `https://www.bing.com/search?q=${encodeURIComponent(searchQuery as string)}`;
-    } else if (Object.keys(req.query).length > 0) {
-      const queryString = new URLSearchParams(req.query as any).toString();
-      target = `https://www.bing.com/search?${queryString}`;
-    } else {
-      res.status(400).json({ error: 'Missing url param' });
-      return;
-    }
-  }
-
-  try {
-    const parsedUrl = new URL(target);
-
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      res.status(400).json({ error: 'Only http(s) URLs are supported' });
-      return;
-    }
-    
-    // Block tracking and analytics domains to reduce console noise
-    const blockedDomains = [
-      'collector.github.com',
-      'google-analytics.com',
-      'googletagmanager.com',
-      'analytics.google.com',
-      'doubleclick.net',
-      'facebook.com/tr',
-      'connect.facebook.net',
-      'twitter.com/i/adsct',
-      'ads-twitter.com',
-      'clarity.ms',
-      'hotjar.com',
-      'mouseflow.com',
-      'crazyegg.com',
-      'segment.com',
-      'segment.io',
-      'mixpanel.com',
-      'amplitude.com'
-    ];
-    
-    if (blockedDomains.some(domain => parsedUrl.hostname.includes(domain))) {
-      // Return empty 1x1 transparent GIF for tracking requests
-      res.setHeader('Content-Type', 'image/gif');
-      res.send(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
-      return;
-    }
-    
-  } catch (error) {
-    res.status(400).json({ error: 'Invalid URL format' });
+  if (requested.hostname === 'analytics.google.com') {
+    res.setHeader('Content-Type', 'image/gif');
+    res.send(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
     return;
+  }
+
+  let parsedTarget = upstreamUrl(requested);
+  if (!parsedTarget) {
+    return res.status(400).json({ error: 'Target host is not allowed' });
   }
 
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -144,96 +94,77 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         req.headers['user-agent'] ||
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122 Safari/537.36',
       'Accept-Encoding': 'identity',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'cross-site',
+      'Sec-Fetch-User': '?1',
+      'Upgrade-Insecure-Requests': '1',
     };
-    
-    const allowedHeaders = ['accept', 'accept-language', 'referer', 'cookie', 'origin', 'dnt'];
-    allowedHeaders.forEach(header => {
-      if (req.headers[header]) headers[header] = req.headers[header] as string;
-    });
-    
-    if (hostname.endsWith('bing.com') || hostname.endsWith('google.com')) {
-      headers['Sec-Fetch-Dest'] = 'document';
-      headers['Sec-Fetch-Mode'] = 'navigate';
-      headers['Sec-Fetch-Site'] = 'cross-site';
-      headers['Sec-Fetch-User'] = '?1';
-      headers['Upgrade-Insecure-Requests'] = '1';
+    // Only pass representation preferences. Site credentials belong to this origin.
+    for (const key of ['accept', 'accept-language', 'content-type', 'dnt', 'range']) {
+      const value = req.headers[key];
+      if (typeof value === 'string') headers[key] = value;
     }
-    
+
     if (parsedTarget.pathname.match(/\.(jpg|jpeg|png|gif|webp|svg|ico|woff|woff2|ttf|eot|otf)$/i)) {
-      headers['Accept'] = 'image/*, */*';
+      headers.accept = 'image/*, */*';
     }
 
-    const blockedHeaders = [
-      'host', 
-      'content-length', 
-      'connection', 
-      'keep-alive', 
-      'proxy-authenticate', 
-      'proxy-authorization', 
-      'te', 
-      'trailers', 
-      'transfer-encoding', 
-      'upgrade'
-    ];
-    
-    Object.keys(req.headers).forEach((key) => {
-      if (!blockedHeaders.includes(key.toLowerCase()) && !headers[key]) {
-        headers[key] = req.headers[key] as string;
-      }
-    });
-
-    if (req.headers['cookie']) {
-      headers['Cookie'] = req.headers['cookie'] as string;
-    }
-
-    const response = await fetch(safeTarget, { 
+    const init: RequestInit = {
       headers,
       signal,
-      method: req.method !== 'OPTIONS' ? req.method : 'GET',
-      body: req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' ? JSON.stringify(req.body) : undefined,
-      redirect: 'follow',
-      credentials: 'include'
-    });
-    if (signal?.aborted) return;
+      method: req.method,
+      body: isRead ? undefined : JSON.stringify(req.body),
+      redirect: 'manual',
+    };
+    let response: Response;
+    for (let hops = 0; ; hops++) {
+      response = await fetch(parsedTarget.href, init);
+      if (signal?.aborted) return;
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+
+      await response.body?.cancel();
+      const location = response.headers.get('location');
+      const next: URL | undefined = location ? upstreamUrl(URL.parse(location, parsedTarget)) : undefined;
+      if (!next || hops >= 5) {
+        return res.status(502).json({ error: 'Unexpected upstream redirect' });
+      }
+      if ((response.status === 303 && init.method !== 'GET' && init.method !== 'HEAD') ||
+          ((response.status === 301 || response.status === 302) && init.method === 'POST')) {
+        init.method = 'GET';
+        delete init.body;
+        delete headers['content-type'];
+      }
+      parsedTarget = next;
+      target = next.href;
+    }
 
     if (!response.ok) {
       // The error and fallback responses below never use the upstream body.
       if (isRead) void response.body?.cancel().catch(() => {});
-      // Handle errors gracefully without failing the entire request
       console.error(`Fetch failed for ${target}: ${response.status} ${response.statusText}`);
       
-      // For 404s and 401s on resources (not HTML pages), return empty content instead of failing
-      const isResourceRequest = target.match(/\.(js|css|jpg|jpeg|png|gif|webp|svg|ico|woff|woff2|ttf|eot|otf|json|xml)$/i);
-      
-      if ((response.status === 404 || response.status === 401 || response.status === 403) && isResourceRequest) {
-        // Return empty content for missing/unauthorized resources to prevent breaking the page
-        const ext = target.split('.').pop()?.toLowerCase();
-        if (ext === 'js') {
-          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-          res.send('/* Resource not available */');
-          return;
-        } else if (ext === 'css') {
-          res.setHeader('Content-Type', 'text/css; charset=utf-8');
-          res.send('/* Resource not available */');
-          return;
-        } else if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'].includes(ext || '')) {
-          // Return 1x1 transparent PNG
+      if ([401, 403, 404].includes(response.status)) {
+        const ext = parsedTarget.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
+        if (ext === 'js' || ext === 'css') {
+          const mime = ext === 'js' ? 'application/javascript' : 'text/css';
+          res.setHeader('Content-Type', `${mime}; charset=utf-8`);
+          return res.send('/* Resource not available */');
+        }
+        if (ext && ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico'].includes(ext)) {
           res.setHeader('Content-Type', 'image/png');
-          res.send(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
-          return;
-        } else if (['woff', 'woff2', 'ttf', 'eot', 'otf'].includes(ext || '')) {
-          // Return empty font
+          return res.send(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64'));
+        }
+        if (ext && ['woff', 'woff2', 'ttf', 'eot', 'otf'].includes(ext)) {
           res.setHeader('Content-Type', 'font/woff2');
-          res.send(Buffer.alloc(0));
-          return;
-        } else if (['json', 'xml'].includes(ext || '')) {
+          return res.send(Buffer.alloc(0));
+        }
+        if (ext === 'json' || ext === 'xml') {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.send('{}');
-          return;
+          return res.send('{}');
         }
       }
-      
-      // For other errors, return error response
+
       res.status(response.status).json({ 
         error: `Fetch failed: ${response.status} ${response.statusText}`,
         url: target
@@ -243,6 +174,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const skipHeaders = [
       'x-frame-options', 
+      'set-cookie',
       'content-security-policy', 
       'content-encoding',
       'access-control-allow-origin',
@@ -272,7 +204,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       let body = await response.text();
       if (signal?.aborted) return;
       
-      const targetDomain = new URL(target).origin;
+      const targetDomain = parsedTarget.origin;
       body = body.replace(
         new RegExp(`(href|src)=["']${targetDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^"']*)["']`, 'gi'),
         (_match, attr, path) => {
@@ -299,17 +231,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
       );
 
+      function rewriteRelative(match: string, attr: string, relative: string) {
+        try {
+          const url = new URL(relative, parsedTarget);
+          return `${attr}="/api/proxy?url=${encodeURIComponent(url.href)}"`;
+        } catch {
+          return match;
+        }
+      }
+
       body = body.replace(
         /(href|src)=["'](?!https?:\/\/|data:|\/api\/proxy)([^"']+)["']/gi,
-        (_match, attr, relUrl) => {
-          try {
-            const absoluteUrl = new URL(relUrl, target).toString();
-            const proxied = `/api/proxy?url=${encodeURIComponent(absoluteUrl)}`;
-            return `${attr}="${proxied}"`;
-          } catch (e) {
-            return _match;
-          }
-        }
+        rewriteRelative
       );
 
       body = body.replace(
@@ -335,38 +268,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       );
 
       body = body.replace(
-        /(<source[^>]+srcset=["'])([^"']+)(["'])/gi,
-        (match, prefix, srcset, suffix) => {
-          try {
-            const rewritten = srcset
-              .split(',')
-              .map((part: string) => {
-                const trimmed = part.trim();
-                const [u, descriptor] = trimmed.split(/\s+/, 2);
-                if (/^(https?:\/\/|data:|\/api\/proxy)/i.test(u)) return trimmed;
-                const absoluteUrl = new URL(u, target).toString();
-                const proxied = `/api/proxy?url=${encodeURIComponent(absoluteUrl)}`;
-                return descriptor ? `${proxied} ${descriptor}` : proxied;
-              })
-              .join(', ');
-            return `${prefix}${rewritten}${suffix}`;
-          } catch {
-            return match;
-          }
-        }
-      );
-
-      body = body.replace(
         /(action)=["'](?!https?:\/\/|data:|\/api\/proxy)([^"']+)["']/gi,
-        (_match, attr, relUrl) => {
-          try {
-            const absoluteUrl = new URL(relUrl, target).toString();
-            const proxied = `/api/proxy?url=${encodeURIComponent(absoluteUrl)}`;
-            return `${attr}="${proxied}"`;
-          } catch (e) {
-            return _match;
-          }
-        }
+        rewriteRelative
       );
 
       body = body.replace(
@@ -395,310 +298,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       );
 
       body = body.replace(/\s+integrity=["'][^"']+["']/gi, '');
-      body = body.replace(/\starget=["']_blank["']/gi, ' target="_self"');
-      body = body.replace(/\starget=["']_new["']/gi, ' target="_self"');
-
-      const shim = `
-        <script>(function(){
-          try {
-            var PROXY_ENDPOINT = '/api/proxy?url=';
-            var ORIGINAL_BASE = ${JSON.stringify(target)};
-            var abs = function(u) {
-              try {
-                const url = new URL(u, ORIGINAL_BASE);
-                return url.toString();
-              } catch (e) {
-                console.warn('Failed to resolve URL:', u, e);
-                return u;
-              }
-            };
-
-            document.addEventListener('keydown', function(e) {
-              if (e.key === 'Escape') {
-                try {
-                  window.parent.postMessage({ type: 'escape' }, '*');
-                } catch (err) {
-                  console.warn('Failed to relay escape key:', err);
-                }
-              }
-            }, true);
-            
-            // Intercept all click events for better coverage
-            document.addEventListener('click', function(e) {
-              try {
-                let el = e.target;
-                while (el && el.tagName !== 'A' && el.parentElement) {
-                  el = el.parentElement;
-                }
-                if (el && el.tagName === 'A' && el.href) {
-                  const href = el.getAttribute('href') || el.href;
-                  if (/^(javascript:|mailto:|tel:|#)/i.test(href)) {
-                    console.log('Skipping special link:', href);
-                    return;
-                  }
-                  if (el.target === '_blank' || el.target === '_new') {
-                    console.log('Skipping new window link:', href);
-                    return;
-                  }
-                  if (e.ctrlKey || e.metaKey) {
-                    console.log('Skipping modified click:', href);
-                    return;
-                  }
-                  e.preventDefault();
-                  e.stopPropagation();
-                  let absUrl = href;
-                  try {
-                    absUrl = new URL(href, ORIGINAL_BASE).toString();
-                  } catch (err) {
-                    console.warn('URL parsing failed:', href, err);
-                  }
-                  try {
-                    window.parent.postMessage({
-                      type: 'navigate',
-                      url: absUrl
-                    }, '*');
-                    console.log('Sent navigation message for:', absUrl);
-                  } catch (msgError) {
-                    console.warn('postMessage failed, falling back to direct navigation:', absUrl, msgError);
-                    const proxied = PROXY_ENDPOINT + encodeURIComponent(absUrl);
-                    window.location.href = proxied;
-                  }
-                }
-              } catch (clickError) {
-                console.error('Link click handling error:', clickError);
-                window.parent.postMessage({
-                  type: 'error',
-                  message: 'Failed to handle link click: ' + clickError.message
-                }, '*');
-              }
-            }, true);
-            
-            // Handle form submissions
-            document.addEventListener('submit', function(e) {
-              try {
-                const form = e.target;
-                if (form && form.tagName === 'FORM') {
-                  if (form.target === '_blank' || form.target === '_new') {
-                    console.log('Skipping form with target _blank/_new');
-                    return;
-                  }
-                  if (!form.method || form.method.toLowerCase() === 'get') {
-                    e.preventDefault();
-                    const formData = new FormData(form);
-                    const url = new URL(form.action || ORIGINAL_BASE);
-                    for (const [key, value] of formData.entries()) {
-                      url.searchParams.set(key, value);
-                    }
-                    const actualUrl = url.toString();
-                    try {
-                      window.parent.postMessage({
-                        type: 'navigate',
-                        url: actualUrl
-                      }, '*');
-                      console.log('Sent form navigation message for:', actualUrl);
-                    } catch (msgError) {
-                      console.warn('Form postMessage failed, falling back:', actualUrl, msgError);
-                      const proxied = PROXY_ENDPOINT + encodeURIComponent(actualUrl);
-                      window.location.href = proxied;
-                    }
-                  } else {
-                    // Handle POST forms by proxying the request
-                    const formData = new FormData(form);
-                    const actionUrl = abs(form.action || ORIGINAL_BASE);
-                    const proxied = PROXY_ENDPOINT + encodeURIComponent(actionUrl);
-                    form.action = proxied;
-                    console.log('Proxied POST form action:', proxied);
-                  }
-                }
-              } catch (submitError) {
-                console.error('Form submit handling error:', submitError);
-                window.parent.postMessage({
-                  type: 'error',
-                  message: 'Failed to handle form submission: ' + submitError.message
-                }, '*');
-              }
-            }, true);
-            
-            // Send page title
-            function sendTitleToParent() {
-              try {
-                const title = document.title || document.querySelector('title')?.textContent || window.location.hostname;
-                window.parent.postMessage({
-                  type: 'title',
-                  title: title
-                }, '*');
-                console.log('Sent title:', title);
-              } catch (titleError) {
-                console.error('Failed to send title:', titleError);
-              }
-            }
-            
-            sendTitleToParent();
-            
-            // Send current URL
-            function sendUrlToParent() {
-              try {
-                const currentUrl = window.location.href.includes('/api/proxy?url=') 
-                  ? decodeURIComponent(window.location.href.split('/api/proxy?url=')[1])
-                  : ORIGINAL_BASE;
-                window.parent.postMessage({
-                  type: 'url-update',
-                  url: currentUrl
-                }, '*');
-                console.log('Sent URL update:', currentUrl);
-              } catch (urlError) {
-                console.error('Failed to send URL update:', urlError);
-              }
-            }
-            
-            if (document.readyState === 'loading') {
-              document.addEventListener('DOMContentLoaded', sendUrlToParent);
-            } else {
-              sendUrlToParent();
-            }
-            
-            const titleObserver = new MutationObserver(function(mutations) {
-              mutations.forEach(function(mutation) {
-                if (mutation.type === 'childList' && mutation.target.nodeName === 'TITLE') {
-                  sendTitleToParent();
-                }
-              });
-            });
-            
-            const titleElement = document.querySelector('title');
-            if (titleElement) {
-              titleObserver.observe(titleElement, { childList: true, characterData: true, subtree: true });
-            }
-            
-            let originalTitle = document.title;
-            Object.defineProperty(document, 'title', {
-              get: function() { return originalTitle; },
-              set: function(newTitle) {
-                originalTitle = newTitle;
-                sendTitleToParent();
-              }
-            });
-
-            // Hook fetch
-            const _fetch = window.fetch;
-            window.fetch = function(input, init) {
-              try {
-                let url = (typeof input === 'string') ? input : (input && input.url) ? input.url : String(input);
-                if (!/^data:|^blob:|^about:/.test(url) && !/^\/api\/proxy\?url=/.test(url)) {
-                  url = abs(url);
-                  input = PROXY_ENDPOINT + encodeURIComponent(url);
-                }
-                console.log('Proxied fetch:', url);
-              } catch (e) {
-                console.warn('Fetch URL processing failed:', e);
-              }
-              return _fetch.apply(this, [input, init]);
-            };
-
-            // Hook XMLHttpRequest
-            const _open = XMLHttpRequest.prototype.open;
-            XMLHttpRequest.prototype.open = function(method, url) {
-              try {
-                if (typeof url === 'string' && !/^data:|^blob:|^about:/.test(url) && !/^\/api\/proxy\?url=/.test(url)) {
-                  url = abs(url);
-                  url = PROXY_ENDPOINT + encodeURIComponent(url);
-                }
-                console.log('Proxied XHR:', url);
-              } catch (e) {
-                console.warn('XHR URL processing failed:', e);
-              }
-              return _open.apply(this, [method, url].concat([].slice.call(arguments, 2)));
-            };
-
-            // Hook form actions
-            const _submit = HTMLFormElement.prototype.submit;
-            HTMLFormElement.prototype.submit = function() {
-              try {
-                if (this.action && !/^\/api\/proxy\?url=/.test(this.action)) {
-                  const targetUrl = abs(this.action);
-                  this.action = PROXY_ENDPOINT + encodeURIComponent(targetUrl);
-                  console.log('Proxied form submit:', targetUrl);
-                }
-              } catch (e) {
-                console.warn('Form submit URL processing failed:', e);
-              }
-              return _submit.apply(this, arguments);
-            };
-
-            // Neutralize frame-busting attempts
-            try {
-              Object.defineProperty(window, 'crossOriginIsolated', { get: function() { return false; } });
-              Object.defineProperty(window, 'top', { get: function() { return window; } });
-              Object.defineProperty(window, 'parent', { get: function() { return window; } });
-            } catch (e) {
-              console.warn('Failed to neutralize frame-busting:', e);
-            }
-
-            // Detect and report errors
-            window.addEventListener('error', function(e) {
-              if (e.message && (e.message.includes('blocked') || e.message.includes('X-Frame-Options'))) {
-                try {
-                  window.parent.postMessage({
-                    type: 'error',
-                    message: 'Content blocked by browser security policies.'
-                  }, '*');
-                  console.error('Blocked by security policies:', e.message);
-                } catch (err) {
-                  console.error('Failed to report blocking error:', err);
-                }
-              }
-            });
-
-            // Monitor DOM for dynamic links
-            const observer = new MutationObserver((mutations) => {
-              mutations.forEach((mutation) => {
-                if (mutation.addedNodes.length) {
-                  mutation.addedNodes.forEach((node) => {
-                    if (node.nodeType === 1) {
-                      const links = node.querySelectorAll('a[href]');
-                      links.forEach((link) => {
-                        const href = link.getAttribute('href');
-                        if (href && !/^(javascript:|mailto:|tel:|#)/i.test(href) && !/^\/api\/proxy\?url=/.test(href)) {
-                          try {
-                            const absUrl = abs(href);
-                            link.setAttribute('href', PROXY_ENDPOINT + encodeURIComponent(absUrl));
-                            console.log('Rewrote dynamic link:', absUrl);
-                          } catch (e) {
-                            console.warn('Failed to rewrite dynamic link:', href, e);
-                          }
-                        }
-                      });
-                    }
-                  });
-                }
-              });
-            });
-            observer.observe(document.body, { childList: true, subtree: true });
-          } catch (e) {
-            console.error('Shim initialization error:', e);
-            window.parent.postMessage({
-              type: 'error',
-              message: 'Shim initialization failed: ' + e.message
-            }, '*');
-          }
-        })();</script>
-      `;
-      if (body.match(/<head[^>]*>/i)) {
-        body = body.replace(/<head[^>]*>/i, (m) => `${m}${shim}`);
-      } else if (body.includes('</head>')) {
-        body = body.replace('</head>', `${shim}</head>`);
-      } else if (body.includes('<body')) {
-        body = body.replace('<body', `${shim}<body`);
-      } else {
-        body = shim + body;
-      }
+      body = body.replace(/\starget=["']_(?:blank|new)["']/gi, ' target="_self"');
 
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(body);
     } else if (isCSS) {
       const cssText = await response.text();
       if (signal?.aborted) return;
-      const targetDomain = new URL(target).origin;
+      const targetDomain = parsedTarget.origin;
       
       let rewritten = cssText.replace(
         new RegExp(`url\\(["']?${targetDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^"']*)["']?\\)`, 'gi'),
@@ -726,17 +333,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           }
         }
       );
-      res.setHeader('Content-Type', contentType || 'text/css; charset=utf-8');
+      res.setHeader('Content-Type', contentType);
       res.send(rewritten);
     } else if (isJS) {
-      let js = await response.text();
+      const js = await response.text();
       if (signal?.aborted) return;
-      
-      // Don't try to rewrite JavaScript - it's too risky and causes regex errors
-      // The shim in HTML pages handles fetch/XHR proxying
-      // Just pass through JS files as-is to avoid breaking them
-      
-      res.setHeader('Content-Type', contentType || 'application/javascript; charset=utf-8');
+      res.setHeader('Content-Type', contentType);
       res.send(js);
     } else {
       try {
@@ -749,8 +351,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         res.setHeader('Content-Type', contentType);
         if (isBinaryFile) {
           res.setHeader('Cache-Control', 'public, max-age=86400');
-          const contentLength = response.headers.get('content-length');
-          if (contentLength) res.setHeader('Content-Length', contentLength);
         }
         const arrayBuffer = await response.arrayBuffer();
         if (signal?.aborted) return;

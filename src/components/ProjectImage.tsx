@@ -35,10 +35,7 @@ export default function ProjectImage({
   width,
   height,
   className,
-  lightboxClassName,
-  lightboxSrc,
   priority = false,
-  animated = false,
 }: {
   id?: string;
   src: string;
@@ -47,16 +44,11 @@ export default function ProjectImage({
   width: number;
   height: number;
   className?: string;
-  lightboxClassName?: string;
-  lightboxSrc?: string;
   priority?: boolean;
-  animated?: boolean;
 }) {
-  const previewLabel = lightboxSrc ? "Play preview" : "View larger image";
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const direct = animated || src.toLowerCase().endsWith(".gif");
   const close = (event?: MouseEvent<HTMLDialogElement>) => {
     if (event && event.target !== event.currentTarget) return;
     dialog.current?.close();
@@ -71,7 +63,7 @@ export default function ProjectImage({
         className={`project-image-zoom ${className || ""}`}
         ref={opener}
         type="button"
-        aria-label={`${previewLabel}: ${alt}`}
+        aria-label={`View larger image: ${alt}`}
         onClick={() => setLightboxOpen(true)}
       >
         <PreviewImage
@@ -82,15 +74,15 @@ export default function ProjectImage({
           sizes={sizes}
           priority={priority}
           quality={100}
-          unoptimized={direct}
+          unoptimized={src.toLowerCase().endsWith(".gif")}
         />
         <span className="zoom-hint" aria-hidden="true">
-          {lightboxSrc ? "play preview" : "view image"} ↗
+          view image ↗
         </span>
       </button>
       {lightboxOpen && createPortal(
         <dialog
-          className={`image-lightbox ${lightboxClassName || ""}`}
+          className="image-lightbox"
           ref={dialog}
           aria-label={`Image preview: ${alt}`}
           onClose={() => {
@@ -108,7 +100,7 @@ export default function ProjectImage({
             close <kbd>esc</kbd>
           </button>
           <div className="lightbox-image-wrap">
-            <Image src={lightboxSrc || src} alt={alt} fill sizes="96vw" quality={100} unoptimized />
+            <Image src={src} alt={alt} fill unoptimized />
           </div>
           <p>{alt}</p>
         </dialog>,

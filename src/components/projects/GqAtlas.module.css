@@ -144,7 +144,8 @@
   margin: 0;
 }
 
-.projectionFigure :global(.project-image-zoom) {
+.projectionFigure :global(.project-image-zoom),
+.deck :global(.project-image-zoom) {
   border-radius: 5px;
 }
 
@@ -282,10 +283,6 @@
   min-width: 0;
   max-width: 100%;
   padding: 0 8px;
-}
-
-.deck :global(.project-image-zoom) {
-  border-radius: 5px;
 }
 
 .deck :global(.project-image-zoom) > img {

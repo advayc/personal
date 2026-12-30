@@ -1,28 +1,19 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes } from "react";
 
 export const OPEN_HISTORY_EVENT = "portfolio:open-site-history";
 
 export function openSiteHistory() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(OPEN_HISTORY_EVENT));
-  }
+  window.dispatchEvent(new Event(OPEN_HISTORY_EVENT));
 }
 
-export default function SiteHistoryTrigger({
-  children,
-  onClick,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) {
+export default function SiteHistoryTrigger(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick">) {
   return (
     <button
-      type="button"
       {...props}
+      type="button"
       onClick={(event) => {
-        onClick?.(event);
         if (!event.defaultPrevented) openSiteHistory();
       }}
-    >
-      {children}
-    </button>
+    />
   );
 }

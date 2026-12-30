@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { visit } from "unist-util-visit";
 import { compileWriting } from "../src/lib/compileWriting.ts";
-import { formatWritingDate, writings } from "../src/content/writing/index.ts";
+import { writings } from "../src/content/writing/index.ts";
 
 function elements(tree, tag) {
   const nodes = [];
@@ -43,11 +43,15 @@ test("references preserve existing links, code, prose and the URL policy", () =>
   assert.match(text, /^5:1 /);
 });
 
-test("article dates do not change in time zones ahead of UTC", () => {
+test("article dates stay the same on both sides of UTC", async () => {
   const original = process.env.TZ;
   try {
-    process.env.TZ = "Asia/Tokyo";
-    assert.equal(formatWritingDate("2026-10-22"), "Oct 22, 2026");
+    for (const zone of ["Asia/Tokyo", "America/Toronto"]) {
+      process.env.TZ = zone;
+      // Construct the module's formatter after changing the local time zone.
+      const { formatWritingDate } = await import(`../src/content/writing/index.ts?tz=${zone}`);
+      assert.equal(formatWritingDate("2026-10-22"), "Oct 22, 2026", zone);
+    }
   } finally {
     if (original === undefined) delete process.env.TZ;
     else process.env.TZ = original;

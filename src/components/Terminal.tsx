@@ -78,7 +78,6 @@ const Terminal: React.FC<TerminalProps> = ({ active, onActivate, onClose, config
   const selectedLineStyle = { backgroundColor: 'rgba(0, 255, 247, 0.175)' };
 
   const renderProjectCard = (project: Project, index: number) => {
-    const projectHref = project.projectLink || project.repoUrl;
     const isSelected = cursor - 2 === index;
     const imageWidthClass = wide ? 'max-w-none' : 'max-w-[420px]';
 
@@ -91,7 +90,7 @@ const Terminal: React.FC<TerminalProps> = ({ active, onActivate, onClose, config
         transition={{ type: 'spring', stiffness: 220, damping: 24 }}
       >
         <a
-          href={projectHref}
+          href={project.href}
           target="_blank"
           rel="noreferrer"
           aria-label={`Open ${project.title}`}
@@ -112,7 +111,7 @@ const Terminal: React.FC<TerminalProps> = ({ active, onActivate, onClose, config
 
         <div className="mt-2 min-w-0">
           <a
-            href={projectHref}
+            href={project.href}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${project.title}`}

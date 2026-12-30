@@ -8,7 +8,7 @@ for (const lock of ['ring', 'carrier', 'sun']) {
     assert.ok(Math.abs(v[lock]) < 1e-10);
     assert.ok(Math.abs(18*(v.sun-v.carrier)+54*(v.ring-v.carrier)) < 1e-10);
     assert.ok(Math.abs(18*(v.sun-v.carrier)+18*v.planetRelative) < 1e-10);
-    assert.ok(Math.abs(v.planet-v.carrier-v.planetRelative) < 1e-10);
+    assert.equal(lock === 'sun' ? v.ring : v.sun, input);
   }
 }
 assert.equal(planetarySpeeds('ring', 12).carrier, 3);

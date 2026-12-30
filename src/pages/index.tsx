@@ -32,6 +32,25 @@ const homeProfile = {
   ],
 };
 
+function ExperienceList({ items }: { items: typeof current }) {
+  return (
+    <ul className="experience-list">
+      {items.map((item) => (
+        <li key={item.title}>
+          <a href={item.href} className="experience-row">
+            <Image src={item.imageSrc} alt="" width={32} height={32} loading="lazy" />
+            <span>
+              <span className="experience-title">{item.title}</span>
+              <span className="experience-detail">{item.detail}</span>
+            </span>
+            <span className="experience-year">{item.year}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function Home() {
   return (
     <SiteLayout>
@@ -47,7 +66,6 @@ export default function Home() {
           <SiteHistoryTrigger
             className="portrait"
             aria-label="Explore versions of my website"
-            aria-haspopup="dialog"
           >
             <PortraitDither />
             <span className="portrait-home">site versions</span>
@@ -184,39 +202,9 @@ export default function Home() {
           </a>
         </div>
         <h3 className="group-label">now</h3>
-        <ul className="experience-list">
-          {current.map((item) => (
-            <li key={item.title}>
-              <a href={item.href} className="experience-row">
-                <Image src={item.imageSrc} alt="" width={32} height={32} loading="lazy" />
-                <span>
-                  <span className="experience-title">{item.title}</span>
-                  <span className="experience-detail">
-                    {item.detail
-                      .replace("incoming student · ", "")
-                      .replace(" 📍", "")}
-                  </span>
-                </span>
-                <span className="experience-year">{item.year}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <ExperienceList items={current} />
         <h3 className="group-label previous-label">before</h3>
-        <ul className="experience-list">
-          {previous.map((item) => (
-            <li key={item.title}>
-              <a href={item.href} className="experience-row">
-                <Image src={item.imageSrc} alt="" width={32} height={32} loading="lazy" />
-                <span>
-                  <span className="experience-title">{item.title}</span>
-                  <span className="experience-detail">{item.detail}</span>
-                </span>
-                <span className="experience-year">{item.year}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <ExperienceList items={previous} />
       </section>
       <section className="home-projects" aria-labelledby="projects-heading">
         <div className="section-heading">

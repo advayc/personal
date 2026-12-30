@@ -41,27 +41,12 @@ const slides = [
   },
 ] as const;
 
-const stages = [
-  {
-    title: "NASA observations",
-    detail: "Kepler, K2, and TESS supply the transit measurements used by the project.",
-  },
-  {
-    title: "Prepare the data",
-    detail: "The records are combined, cleaned, standardized, and divided into training and test sets.",
-  },
-  {
-    title: "Train a classifier",
-    detail: "The model learns patterns that separate likely exoplanets from false positives.",
-  },
-  {
-    title: "Check its predictions",
-    detail: "A held-out portion of the data is used to measure performance before serving predictions.",
-  },
-  {
-    title: "Explore in the app",
-    detail: "A visitor can submit one candidate or a CSV and review prediction confidence and charts.",
-  },
+const stageDetails = [
+  "Kepler, K2, and TESS supply the transit measurements used by the project.",
+  "The records are combined, cleaned, standardized, and divided into training and test sets.",
+  "The model learns patterns that separate likely exoplanets from false positives.",
+  "A held-out portion of the data is used to measure performance before serving predictions.",
+  "A visitor can submit one candidate or a CSV and review prediction confidence and charts.",
 ] as const;
 
 function GqModelFlow() {
@@ -160,7 +145,7 @@ function GqModelFlow() {
           <text className="gq-flow-base-label" x="500" y="231" textAnchor="middle">one path from archived observations to candidate review</text>
         </svg>
       </div>
-      <p className="gq-model-detail" aria-live="polite"><span>0{activeStage + 1}</span>{stages[activeStage].detail}</p>
+      <p className="gq-model-detail" aria-live="polite"><span>0{activeStage + 1}</span>{stageDetails[activeStage]}</p>
     </section>
   );
 }

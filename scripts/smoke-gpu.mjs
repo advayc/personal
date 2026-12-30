@@ -1,18 +1,12 @@
 // Run against a local production build with Playwright and a WebGL-capable browser.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { mockSystemRequests, runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 3 });
-  await page.route("**/*", route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 204 });
-    return route.continue();
+await runBrowserSmoke(async (browser, origin) => {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 820 }, deviceScaleFactor: 3, extraHTTPHeaders: { DNT: "1" },
   });
+  await mockSystemRequests(page, origin);
   await page.addInitScript(() => {
     window.gpuDraws = 0;
     const draw = WebGLRenderingContext.prototype.drawArrays;
@@ -127,6 +121,4 @@ try {
   await complete();
   await painted(reset);
   await idle();
-} finally {
-  await browser.close();
-}
+});

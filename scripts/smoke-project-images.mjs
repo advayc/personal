@@ -1,11 +1,8 @@
 // Run against a local production build with its project assets present.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
+await runBrowserSmoke(async (browser, origin) => {
   for (const [slug, section, file, width, dpr, candidateWidth] of [
     ["gq-planets", ".gq-slide-figure", "gq-slides/1.webp", 390, 2, 750],
     ["gq-planets", ".gq-slide-figure", "gq-slides/1.webp", 1050, 2, 1800],
@@ -16,7 +13,9 @@ try {
     ["ib-psychology", "[aria-labelledby=session-heading]", "ib-psychology/start-instructor.webp", 390, 1, 384],
     ["ib-psychology", "[aria-labelledby=session-heading]", "ib-psychology/start-instructor.webp", 390, 3, 896],
   ]) {
-    const page = await browser.newPage({ viewport: { width, height: 840 }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
+    const page = await browser.newPage({
+      viewport: { width, height: 840 }, deviceScaleFactor: dpr, reducedMotion: "reduce", extraHTTPHeaders: { DNT: "1" },
+    });
     await page.route(url => url.origin !== origin || url.pathname.startsWith("/api/"), route =>
       new URL(route.request().url()).origin === origin ? route.fulfill({ status: 204 }) : route.abort());
     const original = `/projects/${file}`;
@@ -50,6 +49,4 @@ try {
     await page.close();
   }
   console.log("PASS responsive project images, original fallback, caching and lightbox");
-} finally {
-  await browser.close();
-}
+});

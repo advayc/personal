@@ -18,9 +18,6 @@
 .system-instrument output { display:block; margin-top:13px; font-size:10px; line-height:1.7; text-align:center; color:var(--muted); font-variant-numeric:tabular-nums; }
 .chip-engraving { fill:var(--anatomy-hi); font-size:8px; font-family:monospace; }
 .system-pin,.system-hub { fill:var(--anatomy-lit); }
-.watch-dial-labels { fill:var(--anatomy-hi); font-size:6px; }
-.watch-hour-hands { stroke:var(--anatomy-lit); stroke-width:3; stroke-linecap:round; fill:none; }
-.watch-second { stroke:var(--accent); stroke-width:1; fill:none; }
 .gear-engraving { stroke:var(--anatomy-lit); stroke-width:.6; }
 .legacy-system { width:100%; overflow:hidden; }.legacy-system > * { max-width:100%; }
 
@@ -58,7 +55,6 @@
 .mechanism-inspector p { font-size:12px; line-height:1.6; color:var(--muted); min-height:3.2em; margin:10px 0 7px; }
 .mechanism-inspector small { display:block; font-size:9px; line-height:1.6; color:var(--muted); opacity:.8; }
 @media(prefers-reduced-motion:reduce){[data-bearing-cover],.watch-study [data-watch-part],.gearbox-study [data-part] {transition:none;} }
-.watch-study > svg,.gearbox-study > svg { overflow:hidden; }
 .mechanism-zoom { transform-origin:300px 210px; transform:scale(var(--detail-zoom,1)); transition:transform 500ms cubic-bezier(.22,.8,.25,1); }
 @media(prefers-reduced-motion:reduce){.mechanism-zoom { transition:none; }}
 /* The simulation supplies each frame's transform and hairspring path. Only ease theme colors. */
@@ -69,7 +65,7 @@
 [data-watch-column] { transition:transform 240ms ease; }
 @media(prefers-reduced-motion:reduce){[data-watch-column] { transition:none; }}
 
-.pid-mechanism,.kalman-mechanism { max-height:340px; }
+.pid-mechanism { max-height:340px; }
 .anatomy-platform { fill:var(--anatomy-shade-0); stroke:var(--anatomy-mid); stroke-width:1; }
 .pid-signal { fill:none; stroke-width:3; stroke-linecap:round; }
 .pid-forward { stroke:url(#pid-wire); filter:url(#pid-glow); }
@@ -102,30 +98,13 @@
 .kalman-actual-line,.kalman-estimate-line,.kalman-uncertainty-band { transition-property:color,fill,stroke; }
 .pid-controls,.kalman-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:12px 18px; }
 .pid-controls label,.kalman-controls label { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:10px; }
-.pid-controls input,.kalman-controls input { width:82px; accent-color:#6edbc2; }
 .pid-controls output,.kalman-controls output { display:inline; min-width:25px; margin:0; color:var(--ink); font-size:10px; }
 .pid-controls button,.kalman-controls button { padding:5px 9px; border:1px solid var(--line); background:var(--wash); color:var(--ink); font:inherit; font-size:10px; cursor:pointer; }
 .pid-readout,.kalman-readout { color:var(--ink) !important; font-size:11px !important; }
 .mechanism-note { max-width:520px; margin:8px auto 0; color:var(--muted); font-size:10px; line-height:1.6; text-align:center; }
-.kalman-rail { fill:none; stroke:#8896a4; stroke-width:3; stroke-linecap:round; }
-.kalman-cart { transition:transform 500ms cubic-bezier(.2,.8,.2,1); }
-.kalman-cart-shell { fill:#3c4654; stroke:#78d8ec; stroke-width:1.4; }
-.kalman-wheel { fill:#d08cff; stroke:#f1dfff; stroke-width:1; }
-.kalman-cart-window { fill:#6b9cab; stroke:#c1f5ff; stroke-width:1; }
-.kalman-sensor > circle { fill:#34475a; stroke:#7fd5ff; stroke-width:1.6; }
-.kalman-sensor > path:not(.kalman-ray) { fill:none; stroke:#7fd5ff; stroke-width:1.5; }
-.kalman-ray { fill:none; stroke:#f4b85c; stroke-dasharray:4 4; stroke-width:1.2; }
-.kalman-measurement { fill:#ffba58; filter:drop-shadow(0 0 5px #ffba58); }
-.kalman-estimator rect { fill:#403450; stroke:#c68cff; stroke-width:1.4; }
-.kalman-estimator path { fill:none; stroke:#d4aaff; stroke-width:1.4; }
-.kalman-estimator circle { fill:#8ee1c4; }
-.kalman-caption { fill:var(--muted); font-size:10px; font-family:inherit; }
-.kalman-chart { display:block; width:100%; margin-top:-4px; overflow:visible; }
+.kalman-measurement { filter:drop-shadow(0 0 5px #ffba58); }
 .kalman-actual-line { fill:none; stroke:#66c1ef; stroke-width:1.5; stroke-dasharray:6 4; opacity:.9; }
-.kalman-estimate-line { fill:none; stroke:#a789ff; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
-.kalman-observation-dot { fill:#f3ab4c; opacity:.78; }
 .kalman-current-measure { stroke:#f3ab4c; stroke-dasharray:2 5; opacity:.48; }
-.kalman-current-estimate { fill:#bd95ff; stroke:var(--paper); stroke-width:2; }
 .kalman-legend.true { fill:#66c1ef; }.kalman-legend.measured { fill:#f3ab4c; }.kalman-legend.filtered { fill:#a789ff; }
 
 /* The chronograph and gearbox are drawn from directly above. */
@@ -239,31 +218,27 @@
 }
 
 .iso{
-  --anatomy-page:#0b0b0b;--anatomy-card:#131313;--anatomy-text:#a3a3a3;--anatomy-strong:#e6e6e6;--anatomy-muted:#6e6e6e;
+  --anatomy-card:#131313;--anatomy-strong:#e6e6e6;
   --anatomy-paper:#131313;--anatomy-face:#1b1b1b;--anatomy-top:#1c1c1c;
   --anatomy-shade-0:#0f0f0f;--anatomy-shade-1:#121212;--anatomy-shade-2:#151515;--anatomy-shade-3:#181818;
   --anatomy-lit-top:#262626;--anatomy-lit-shade:#1d1d1d;
   --anatomy-hi:#d4d4d4;--anatomy-mid:#6a6a6a;--anatomy-lo:#3e3e3e;--anatomy-faint:#2a2a2a;--anatomy-lit:#ffffff;
-  --anatomy-halo:#050505;--anatomy-halo-opacity:.9;--anatomy-dot:#e6e6e6;
-  --anatomy-red:#ff6b6b;--anatomy-green:#6be0a0;--anatomy-blue:#6b9bff;
-  --anatomy-weight:.6px;--anatomy-ease:cubic-bezier(.32,.72,0,1);
+  --anatomy-halo:#050505;--anatomy-halo-opacity:.9;
+  --anatomy-weight:.6px;
   --anatomy-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --anatomy-lift:inset 0 1px 0 0 #ffffff0a,inset 0 0 0 1px #ffffff06,0 0 0 1px #00000026,0 1px 1px -.5px #00000014,0 3px 3px -1.5px #00000014,0 6px 6px -3px #00000014,0 12px 12px -6px #00000014;
 }
 .iso[data-theme="paper"]{
-  --anatomy-page:#f4f1ea;--anatomy-card:#f4f1ea;--anatomy-text:#5b564d;--anatomy-strong:#1c1a17;--anatomy-muted:#8a8478;
+  --anatomy-card:#f4f1ea;--anatomy-strong:#1c1a17;
   --anatomy-paper:#f4f1ea;--anatomy-face:#fffdf7;--anatomy-top:#fffdf7;
   --anatomy-shade-0:#d8d2c4;--anatomy-shade-1:#e2dccf;--anatomy-shade-2:#ece7d9;--anatomy-shade-3:#f4efe2;
   --anatomy-lit-top:#fffdf7;--anatomy-lit-shade:#efe8d6;
   --anatomy-hi:#2b2925;--anatomy-mid:#8a8478;--anatomy-lo:#b8b0a0;--anatomy-faint:#d5cfbf;--anatomy-lit:#000000;
-  --anatomy-halo:#8a8478;--anatomy-halo-opacity:.35;--anatomy-dot:#3a372f;
-  --anatomy-red:#c93a3a;--anatomy-green:#2e7d4f;--anatomy-blue:#2f5fc9;
-  --anatomy-lift:inset 0 1px 0 0 #ffffff,0 0 0 1px #0000000f,0 1px 1px -.5px #0000000a,0 3px 3px -1.5px #0000000a,0 6px 6px -3px #0000000a,0 12px 12px -6px #0000000a;
+  --anatomy-halo:#8a8478;--anatomy-halo-opacity:.35;
 }
 .fx-stage{position:relative;touch-action:pan-y}
 .fx-stage>svg,.fx-stage>canvas{display:block;width:100%;height:auto}
 .fx-stage>.fx-layer{position:absolute;inset:0;height:100%!important;pointer-events:none}
-.iso:not([data-theme="light"]):not([data-theme="paper"]) .fx-gl{mix-blend-mode:screen}
+.iso:not([data-theme="paper"]) .fx-gl{mix-blend-mode:screen}
 .iso-svg path,.iso-svg circle{vector-effect:non-scaling-stroke}
 .iso-fill{fill:var(--anatomy-paper);stroke:none}
 .iso-solid[data-lit]>.iso-fill{fill:var(--anatomy-face)}
@@ -283,11 +258,6 @@
 .iso-line[data-tone="lo"]{stroke:var(--anatomy-lo)}
 .iso-line[data-tone="faint"]{stroke:var(--anatomy-faint)}
 .iso-line[data-tone="lit"]{stroke:var(--anatomy-lit)}
-.iso-line[data-tone="red"]{stroke:var(--anatomy-red)}
-.iso-line[data-tone="green"]{stroke:var(--anatomy-green)}
-.iso-line[data-tone="blue"]{stroke:var(--anatomy-blue)}
-.iso-line[data-dotted]{stroke-dasharray:.01 3.5;stroke-width:1}
-.iso-line[data-dashed]{stroke-dasharray:3 3}
 .iso-line[data-flow]{stroke-dasharray:2 6}
 @keyframes iso-flow{to{stroke-dashoffset:-32}}
 .iso-line[data-flow]{animation:iso-flow 1600ms linear infinite}

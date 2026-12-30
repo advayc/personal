@@ -103,7 +103,7 @@
   background: #0a0a0c;
   pointer-events: none;
 }
-.nativeGlass > .island { border-color: #29292e; background: #0a0a0c; }
+.nativeGlass > .island { border-color: #29292e; }
 
 .indicators { display: inline-flex; align-items: center; gap: 3px; }
 .indicators svg { width: 11px; height: 11px; stroke-width: 2.6; }

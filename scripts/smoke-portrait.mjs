@@ -1,13 +1,9 @@
 // Run against a local production build with Playwright.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { runBrowserSmoke } from "./browser-smoke.mjs";
 
-const { origin, hostname } = new URL(process.argv[2]);
-assert.ok(["localhost", "127.0.0.1"].includes(hostname));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-try {
-  // The narrower portrait at 1.25× has fractional (3.75 px) cell boundaries.
-  for (const [width, deviceScaleFactor] of [[1440, 2], [390, 1.25]]) {
+await runBrowserSmoke(async (browser, origin) => {
+  for (const [width, deviceScaleFactor] of [[1440, 2], [390, 1.1], [390, 1.25]]) {
     const page = await browser.newPage({
       viewport: { width, height: 820 }, deviceScaleFactor,
       extraHTTPHeaders: { DNT: "1" }, serviceWorkers: "block",
@@ -22,7 +18,10 @@ try {
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
         if (source.matches?.(".portrait img")) window.portraitRasters++;
-        return draw.call(this, source, ...args);
+        draw.call(this, source, ...args);
+        if (source.matches?.(".portrait-photo")) {
+          window.sourcePhoto = this.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+        }
       };
     });
     await page.goto(origin);
@@ -50,7 +49,6 @@ try {
       const put = ctx.putImageData.bind(ctx);
       const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       const buffers = new Set();
-      let first;
       let uploads = 0;
       let partial = 0;
       ctx.putImageData = (image, ...args) => {
@@ -58,13 +56,13 @@ try {
         buffers.add(image);
         uploads++;
         if (args.length === 6 && args[5] < canvas.height) partial++;
-        first ??= pixels();
       };
       window.portraitStats = () => {
         const data = pixels();
         return {
           buffers: buffers.size, uploads, partial,
-          original: first?.every((v, i) => v === data[i]),
+          original: window.sourcePhoto.length === data.length && window.sourcePhoto.every((v, i) =>
+            window.sourcePhoto[i - i % 4 + 3] <= 16 || v === data[i]),
           tinted: data.some((v, i) => i % 4 === 0 && v === 17 && data[i + 1] === 85 && data[i + 2] === 187),
         };
       };
@@ -77,6 +75,7 @@ try {
     await page.clock.install({ time: start });
     await page.clock.pauseAt(start + 1000);
     await enter();
+    assert.ok((await stats()).original, `photo pixels at ${deviceScaleFactor}×`);
     await page.clock.runFor(112);
     await portrait.evaluate(button => button.style.setProperty("--accent", "#1155bb"));
     await page.clock.runFor(16);
@@ -91,7 +90,7 @@ try {
     const result = await stats();
     assert.equal(result.buffers, 1);
     assert.ok(result.uploads > 1 && result.original);
-    assert.equal(result.partial > 0, deviceScaleFactor === 2);
+    assert.ok(result.partial > 0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.locator(".portrait.is-dither").waitFor({ state: "detached" });
@@ -101,6 +100,4 @@ try {
     console.log({ width, deviceScaleFactor, ...result });
     await page.close();
   }
-} finally {
-  await browser.close();
-}
+});

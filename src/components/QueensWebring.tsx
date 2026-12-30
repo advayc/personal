@@ -3,16 +3,11 @@ import React from 'react';
 const WEBRING_BASE = 'https://queensu-webring.ca';
 const CS_ICON = `${WEBRING_BASE}/assets/icons/cs/icon-white.png`;
 
-interface QueensWebringProps {
-  site: string;
-  className?: string;
-}
-
-const QueensWebring: React.FC<QueensWebringProps> = ({ site, className = '' }) => {
+const QueensWebring: React.FC<{ site: string }> = ({ site }) => {
   const webringUrl = `${WEBRING_BASE}/#${site}`;
 
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
+    <div className="flex items-center gap-2">
       <a
         href={`${webringUrl}?nav=prev`}
         className="text-[rgba(var(--text-rgb),0.7)] hover:text-[var(--accent-color)] transition-colors text-base leading-none"

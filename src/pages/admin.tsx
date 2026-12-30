@@ -199,7 +199,7 @@ function Reports({ dashboard, destinations, selectPanel }: {
       </div>
       {shown === "origins" && (
         <p className={styles.note}>
-          {knownSources} of {total} with an entry source · {withNetwork} of {publicIps} public IP records matched an operator.
+          {knownSources} of {total} with an entry source · {withNetwork} of {publicIps} public IP records had an operator name or ASN.
           {" "}{networkEdition ? <>Operators by <a href="https://db-ip.com" rel="noreferrer">DB-IP</a> · {networkEdition}. </> : "DB-IP directory unavailable. "}
           {typeEdition ? <>Types estimated by <a href="https://github.com/openasn/openasn" rel="noreferrer">OpenASN</a> · {typeEdition}. </> : "Network type directory unavailable. "}
           {relayEdition ? <><a href="https://developer.apple.com/icloud/prepare-your-network-for-icloud-private-relay/" rel="noreferrer">Apple relay ranges</a> · {relayEdition}. </> : "Apple relay list unavailable. "}
@@ -278,7 +278,7 @@ function VisitRow({ visit }: { visit: RecentVisit }) {
           </span>
           <FiChevronDown className={styles.chevron} aria-hidden="true" />
         </summary>
-        <VisitDetails key={`${snapshot.revision}-${visit.id}-${visit.at}-${visit.ip}-${visit.address}`} visit={visit} open={open} />
+        <VisitDetails key={snapshot.revision} visit={visit} open={open} />
       </details>
     </li>
   );

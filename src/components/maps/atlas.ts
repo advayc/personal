@@ -8,7 +8,7 @@ export type TileData = {
   land?: string; lakes?: string; rivers?: string; roads?: string;
   highways?: string; states?: string; borders?: string; cities?: City[]; countries?: Country[];
 };
-export type Tile = ReturnType<typeof visibleTiles>[number] & { data: TileData };
+type Tile = ReturnType<typeof visibleTiles>[number] & { data: TileData };
 type Atlas = { names: string; layers: Record<string, TileData>; failed: boolean };
 
 // Keep in-flight tiles separate so panning can't evict a shared download.
@@ -266,10 +266,9 @@ function rankedCities(tiles: Tile[], size: Size, overview: boolean, gutter: numb
 }
 
 export function cityLabels(tiles: Tile[], size: Size, markers: Obstacle[], overview: boolean,
-  preferred: string[] | ReturnType<typeof cityPriorities>, gutter: number) {
+  priorities: ReturnType<typeof cityPriorities>, gutter: number) {
   const placed: Label[] = [];
   if (!tiles.some((tile) => tile.data.cities?.length)) return placed;
-  const priorities = Array.isArray(preferred) ? cityPriorities(preferred) : preferred;
   const grid = labelGrid(size, markers);
   const limit = Math.ceil((size.width - 2 * gutter) * size.height / 5700);
   for (const { tile, scale, cities, widths, start, end } of rankedCities(tiles, size, overview, gutter, grid, priorities)) {

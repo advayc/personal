@@ -3,10 +3,14 @@ import { useRouter } from "next/router";
 import { FiX } from "react-icons/fi";
 
 const versions = [
-  { label: "2024", date: "2024", href: "/versions/1" },
-  { label: "june 2026", date: "2025", href: "/versions/2" },
-  { label: "current", date: "2026", href: "/" },
+  { date: "2024", href: "/versions/1" },
+  { date: "2025", href: "/versions/2" },
+  { date: "2026", href: "/" },
 ] as const;
+
+function versionLabel(version: number) {
+  return `Version ${version}, ${versions[version - 1].date}`;
+}
 
 function versionFromPath(path: string) {
   if (path === "/archive" || path.startsWith("/versions/1")) return 1;
@@ -28,7 +32,6 @@ export default function SiteHistory({ open, setOpen }: { open: boolean; setOpen:
   const choose = async (next: number) => {
     if (transitionInProgress.current) return;
     setSelectedVersion(next);
-    setOpen(true);
     const destination = versions[next - 1]?.href;
     if (destination && destination !== router.asPath.split(/[?#]/)[0]) {
       transitionInProgress.current = true;
@@ -95,7 +98,7 @@ export default function SiteHistory({ open, setOpen }: { open: boolean; setOpen:
           value={selectedVersion}
           disabled={transitioning}
           aria-label="Website version"
-          aria-valuetext={`Version ${selectedVersion}: ${versions[selectedVersion - 1].label}`}
+          aria-valuetext={versionLabel(selectedVersion)}
           onChange={(event) => void choose(Number(event.target.value))}
         />
       </div>
@@ -104,7 +107,7 @@ export default function SiteHistory({ open, setOpen }: { open: boolean; setOpen:
           <button
             key={version.href}
             type="button"
-            aria-label={`${version.label}, ${version.date}`}
+            aria-label={versionLabel(index + 1)}
             aria-current={currentVersion === index + 1 ? "page" : undefined}
             disabled={transitioning}
             onClick={() => void choose(index + 1)}

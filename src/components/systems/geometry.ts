@@ -1,5 +1,5 @@
 import * as k from "./iso-kit";
-export { k };
+
 const P: k.Projection = {
   origin: [300, 230],
   scale: 1.35,
@@ -18,8 +18,7 @@ function solid(paths: k.SolidPaths, lit: boolean) {
   return `<g class="iso-solid"${lit ? ' data-lit=""' : ''}>${parts.join("")}</g>`;
 }
 
-export const line = (d: string, lit = false) =>
-  `<path class="iso-line" data-tone="${lit ? "lit" : "lo"}" d="${d}"/>`;
+export const line = (d: string) => `<path class="iso-line" data-tone="lo" d="${d}"/>`;
 
 export const box = (
   x: number,
@@ -29,8 +28,7 @@ export const box = (
   d: number,
   h: number,
   p = P,
-  lit = false,
-) => solid(k.slabOf({ x, y, w, d, r: 2 }, z, h, p, 5, 0.6), lit);
+) => solid(k.slabOf({ x, y, w, d, r: 2 }, z, h, p, 5, 0.6), false);
 export const disc = (
   x: number,
   y: number,
@@ -43,10 +41,10 @@ export const disc = (
 function screw(x: number, y: number, z: number, p = P) {
   return (
     disc(x, y, z, 2.1, 0.6, p) +
-    line(k.lineOnTop([x - 1.1, y], [x + 1.1, y], z + 0.7, p))
+    line(k.onTop([[x - 1.1, y], [x + 1.1, y]], z + 0.7, p))
   );
 }
-export function board(w = 210, d = 160, p = P) {
+export function board(w: number, d: number, p = P) {
   let s = "";
   for (const [x, y] of [
     [-w / 2 + 12, -d / 2 + 12],

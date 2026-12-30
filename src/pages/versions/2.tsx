@@ -7,7 +7,7 @@ import { FaGithub, FaLinkedinIn, FaEnvelope } from "react-icons/fa";
 import { FaArrowUpRightFromSquare, FaFilePdf, FaXTwitter, FaGear, FaGlobe } from "react-icons/fa6";
 import HitCounter from "@/components/HitCounter";
 import AccentInput from "@/components/versions/AccentInput";
-import { useArchiveAppearance, type BgStyle } from "@/components/versions/useArchiveAppearance";
+import { archiveBackgrounds, useArchiveAppearance, type BgStyle } from "@/components/versions/useArchiveAppearance";
 
 const InternetTerminal = dynamic(() => import("@/components/InternetTerminal"), { ssr: false });
 const CommandPalette = dynamic(() => import("@/components/versions/V2CommandPalette"), { ssr: false });
@@ -99,32 +99,10 @@ const projects = [
   },
 ];
 
+const socialClass = "grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]";
 const accentColors = ["#F59E0B", "#ff3908", "#22D3EE", "#F472B6", "#A78BFA", "#34D399"];
 const bgColors = ["#171717", "#0a0a0a", "#1f1f1f", "#2a2a2a", "#121212", "#222222", "#1a1a1a", "#0d0d0d"];
-const bgStyleConfig: Record<BgStyle, { image: string; size?: string }> = {
-  grid: {
-    image: 'linear-gradient(rgba(var(--accent-color-rgb),0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--accent-color-rgb),0.07) 1px, transparent 1px)',
-    size: '40px 40px'
-  },
-  dots: {
-    image: 'radial-gradient(circle at 1px 1px, rgba(var(--accent-color-rgb),0.17) 1px, transparent 0)',
-    size: '26px 26px'
-  },
-  stripes: {
-    image: 'repeating-linear-gradient(-45deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.08) 12px, rgba(var(--accent-color-rgb),0.08) 13px)'
-  },
-  crosshatch: {
-    image: 'repeating-linear-gradient(0deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.06) 12px, rgba(var(--accent-color-rgb),0.06) 13px), repeating-linear-gradient(90deg, transparent, transparent 12px, rgba(var(--accent-color-rgb),0.06) 12px, rgba(var(--accent-color-rgb),0.06) 13px)'
-  },
-  polka: {
-    image: 'radial-gradient(circle at 30% 30%, rgba(var(--accent-color-rgb),0.12) 2px, transparent 2px), radial-gradient(circle at 80% 80%, rgba(var(--accent-color-rgb),0.12) 2px, transparent 2px)',
-    size: '30px 30px'
-  },
-  diamond: {
-    image: 'repeating-linear-gradient(45deg, transparent, transparent 16px, rgba(var(--accent-color-rgb),0.05) 16px, rgba(var(--accent-color-rgb),0.05) 17px), repeating-linear-gradient(-45deg, transparent, transparent 16px, rgba(var(--accent-color-rgb),0.05) 16px, rgba(var(--accent-color-rgb),0.05) 17px)'
-  },
-  none: { image: 'none' },
-};
+const bgStyleConfig = archiveBackgrounds("resume");
 
 type Item = {
   title: string;
@@ -134,9 +112,10 @@ type Item = {
 };
 
 function ResumeSection({ title, items }: { title: string; items: Item[] }) {
+  const headingId = `${title.replaceAll(" ", "-")}-heading`;
   return (
-    <section className="mt-[12px] max-[700px]:mt-[20px]" aria-labelledby={`${title}-heading`}>
-      <h2 id={`${title}-heading`} className="mb-[17px] text-[27px] font-medium leading-[normal] tracking-[-0.025em] max-[700px]:text-[24px]">{title}</h2>
+    <section className="mt-[12px] max-[700px]:mt-[20px]" aria-labelledby={headingId}>
+      <h2 id={headingId} className="mb-[17px] text-[27px] font-medium leading-[normal] tracking-[-0.025em] max-[700px]:text-[24px]">{title}</h2>
       <ul className="m-0 ml-[14px] list-none p-0 max-[700px]:ml-[10px]">
         {items.map((item) => (
           <li className="[&+li]:mt-[10px] max-[700px]:[&+li]:mt-[-15px]" key={item.title}>
@@ -146,9 +125,9 @@ function ResumeSection({ title, items }: { title: string; items: Item[] }) {
               ) : (
                 <span className="grid size-8 place-items-center text-[22px] leading-none text-[var(--muted)] transition-[color] duration-[150ms] ease-[ease] group-hover:text-[var(--accent)] group-focus-visible:text-[var(--accent)] max-[700px]:col-start-1 max-[700px]:row-span-2 max-[700px]:row-start-1 max-[700px]:mr-0.5 max-[700px]:size-6" aria-hidden="true" />
               )}
-              <span className={`text-[clamp(17px,1.6vw,20px)] font-[550] leading-[1.25] tracking-[-0.025em] max-[700px]:text-[18px] ${item.imageSrc ? "max-[700px]:col-start-2 max-[700px]:row-start-1 max-[700px]:w-auto" : "max-[700px]:col-start-2 max-[700px]:row-start-1 max-[700px]:w-auto"}`}>{item.title}</span>
-              <span className={`text-right text-[15px] leading-[1.35] opacity-[0.72] transition-[opacity] duration-[150ms] ease-[ease] group-hover:opacity-100 group-focus-visible:opacity-100 max-[700px]:text-[14px] ${item.imageSrc ? "max-[700px]:col-start-2 max-[700px]:row-start-2 max-[700px]:w-auto max-[700px]:text-left" : "max-[700px]:col-start-2 max-[700px]:row-start-2 max-[700px]:w-auto max-[700px]:text-left"}`}>{item.detail}</span>
-              <FaArrowUpRightFromSquare className={`size-3.5 -translate-x-1 translate-y-1 self-center opacity-0 transition-[opacity,transform] duration-[150ms] ease-[ease] group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 max-[700px]:col-start-3 max-[700px]:row-span-2 max-[700px]:row-start-1 max-[700px]:ml-0 ${item.imageSrc ? "" : ""}`} aria-hidden="true" />
+              <span className="text-[clamp(17px,1.6vw,20px)] font-[550] leading-[1.25] tracking-[-0.025em] max-[700px]:text-[18px] max-[700px]:col-start-2 max-[700px]:row-start-1 max-[700px]:w-auto">{item.title}</span>
+              <span className="text-right text-[15px] leading-[1.35] opacity-[0.72] transition-[opacity] duration-[150ms] ease-[ease] group-hover:opacity-100 group-focus-visible:opacity-100 max-[700px]:text-[14px] max-[700px]:col-start-2 max-[700px]:row-start-2 max-[700px]:w-auto max-[700px]:text-left">{item.detail}</span>
+              <FaArrowUpRightFromSquare className="size-3.5 -translate-x-1 translate-y-1 self-center opacity-0 transition-[opacity,transform] duration-[150ms] ease-[ease] group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 max-[700px]:col-start-3 max-[700px]:row-span-2 max-[700px]:row-start-1 max-[700px]:ml-0" aria-hidden="true" />
             </Link>
           </li>
         ))}
@@ -331,22 +310,22 @@ export default function Resume() {
 
         <footer className="mt-[42px] flex items-end justify-between gap-6 max-[700px]:mt-9 max-[700px]:items-center">
           <nav className="flex gap-2" aria-label="Social links">
-            <Link className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" href="mailto:me@advay.ca" aria-label="Email Advay">
+            <Link className={socialClass} href="mailto:me@advay.ca" aria-label="Email Advay">
               <FaEnvelope />
             </Link>
-            <Link className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" href="https://www.linkedin.com/in/advay/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+            <Link className={socialClass} href="https://www.linkedin.com/in/advay/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
               <FaLinkedinIn />
             </Link>
-            <Link className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" href="https://github.com/advayc" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <Link className={socialClass} href="https://github.com/advayc" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
               <FaGithub />
             </Link>
-            <Link className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" href="https://x.com/advay_c" target="_blank" rel="noopener noreferrer" aria-label="X">
+            <Link className={socialClass} href="https://x.com/advay_c" target="_blank" rel="noopener noreferrer" aria-label="X">
               <FaXTwitter />
             </Link>
-             <button className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" type="button" onClick={() => setIsCommandPaletteOpen((open) => !open)} aria-label="Settings">
+             <button className={socialClass} type="button" onClick={() => setIsCommandPaletteOpen((open) => !open)} aria-label="Settings">
                <FaGear />
              </button>
-             <button className="grid size-[42px] place-items-center rounded-[9px] text-[23px] text-[var(--muted)] transition-[color,background-color,transform] duration-[150ms] ease-[ease] hover:-translate-y-0.5 hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:-translate-y-0.5 focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:size-[36px] max-[700px]:text-[18px]" type="button" onClick={() => setIsInternetTerminalOpen(true)} aria-label="Open internet terminal">
+             <button className={socialClass} type="button" onClick={() => setIsInternetTerminalOpen(true)} aria-label="Open internet terminal">
                <FaGlobe />
              </button>
            </nav>
@@ -402,7 +381,7 @@ export default function Resume() {
                 </div>
               )}
             </div>
-            <Link className="flex items-center gap-[17px] p-[7px] text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] no-underline transition-[color,background-color] duration-[150ms] ease-[ease] hover:rounded-[5px] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:rounded-[5px] focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:[&>span]:hidden" href="/resume.pdf"  target="_blank" aria-label="Open resume PDF">
+            <Link className="flex items-center gap-[17px] p-[7px] text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] no-underline transition-[color,background-color] duration-[150ms] ease-[ease] hover:rounded-[5px] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] hover:text-[var(--accent)] hover:outline-none focus-visible:rounded-[5px] focus-visible:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:text-[var(--accent)] focus-visible:outline-none max-[700px]:[&>span]:hidden" href="/advay_resume.pdf" target="_blank" aria-label="Open resume PDF">
               <span>full résumé</span>
               <FaFilePdf aria-hidden="true"/>
             </Link>

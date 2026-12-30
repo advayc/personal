@@ -3,7 +3,6 @@ import React, { ReactNode } from "react";
 interface LinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string;
   children: ReactNode;
-  className?: string;
 }
 
 const Link: React.FC<LinkProps> = ({ href, children, className, target, rel, ...props }) => {

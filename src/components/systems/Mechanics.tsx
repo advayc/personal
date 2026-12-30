@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { k, board, box, disc, line, gearPath } from "./geometry";
+import { board, box, disc, line, gearPath } from "./geometry";
+import * as k from "./iso-kit";
 import { useLive, useReducedMotion } from "./useLive";
 function WatchArt(movement = false) {
   let s = `<g transform="translate(300 205)">`;
@@ -35,6 +36,16 @@ function WatchArt(movement = false) {
   }
   return s + "</g>";
 }
+function hairspringPath(swing = 0) {
+  return k.pathOf(
+    Array.from({ length: 120 }, (_, i) => {
+      const t = i / 119,
+        a = t * Math.PI * 10 + swing * (1 - t) * (1 - t),
+        r = 1 + t * 11;
+      return [Math.cos(a) * r, Math.sin(a) * r] as k.Flat;
+    }),
+  );
+}
 function MovementArt() {
   const wheel = (x: number, y: number, r: number, teeth: number, id: string) =>
     `<g transform="translate(${x} ${y})"><circle r="${r + 2.5}" class="movement-well"/><g data-watch-gear="${id}"><path d="${gearPath(teeth, r)}" class="movement-wheel"/>${Array.from({ length: 5 }, (_, i) => `<path d="M3 -2 L${r - 5} -2 L${r - 5} 2 L3 2Z" transform="rotate(${i * 72})" class="movement-spoke"/>`).join("")}<circle r="3.5" class="movement-hub"/></g><circle r="1.6" class="movement-jewel"/></g>`;
@@ -50,13 +61,7 @@ function MovementArt() {
       return [Math.cos(a) * r, Math.sin(a) * r] as k.Flat;
     }),
   )}" class="movement-spring"/></g></g>`;
-  s += `<g data-watch-part="balance"><g transform="translate(-10 -31)"><circle r="20" class="movement-well"/><g data-watch-balance><circle r="17" class="movement-balance"/><circle r="14.5" class="movement-balance"/>${Array.from({ length: 12 }, (_, i) => `<circle cx="${Math.cos((i * Math.PI) / 6) * 16}" cy="${Math.sin((i * Math.PI) / 6) * 16}" r="1.1" class="movement-hub"/>`).join("")}<path d="M-16 0h32 M0 -16v32" class="movement-spring"/></g><path d="${k.pathOf(
-    Array.from({ length: 120 }, (_, i) => {
-      const a = (i / 119) * Math.PI * 10,
-        r = 1 + (i / 119) * 11;
-      return [Math.cos(a) * r, Math.sin(a) * r] as k.Flat;
-    }),
-  )}" class="movement-hairspring" data-watch-hairspring/><circle cx="12" r="1.1" class="movement-hub"/><circle r="2" class="movement-jewel"/></g>${wheel(18, -27, 8, 15, "escape")}<g transform="translate(4 -16)"><g data-watch-pallet><path d="M-10 -4L0 0L13 -9 M0 0L2 8" class="movement-lever"/><circle cx="-10" cy="-4" r="1.4" class="movement-jewel"/><circle cx="13" cy="-9" r="1.4" class="movement-jewel"/></g><circle r="2" class="movement-hub"/></g></g>`;
+  s += `<g data-watch-part="balance"><g transform="translate(-10 -31)"><circle r="20" class="movement-well"/><g data-watch-balance><circle r="17" class="movement-balance"/><circle r="14.5" class="movement-balance"/>${Array.from({ length: 12 }, (_, i) => `<circle cx="${Math.cos((i * Math.PI) / 6) * 16}" cy="${Math.sin((i * Math.PI) / 6) * 16}" r="1.1" class="movement-hub"/>`).join("")}<path d="M-16 0h32 M0 -16v32" class="movement-spring"/></g><path d="${hairspringPath()}" class="movement-hairspring" data-watch-hairspring/><circle cx="12" r="1.1" class="movement-hub"/><circle r="2" class="movement-jewel"/></g>${wheel(18, -27, 8, 15, "escape")}<g transform="translate(4 -16)"><g data-watch-pallet><path d="M-10 -4L0 0L13 -9 M0 0L2 8" class="movement-lever"/><circle cx="-10" cy="-4" r="1.4" class="movement-jewel"/><circle cx="13" cy="-9" r="1.4" class="movement-jewel"/></g><circle r="2" class="movement-hub"/></g></g>`;
   s += `<g data-watch-part="clutch"><g transform="translate(32 12)"><g data-watch-clutch><circle r="7" class="movement-clutch"/><circle r="4.5" class="movement-hub"/></g><g data-watch-chrono><path d="M0 0V-7" class="watch-second"/></g><circle r="1.2" class="movement-jewel"/></g><g transform="translate(40 -17)"><g data-watch-column><path d="${gearPath(8, 6)}" class="movement-wheel"/><path d="M-3 0h6" class="gear-engraving"/></g><circle r="1.4" class="movement-jewel"/></g><path d="M40 -17L48 -10L41 8" class="movement-lever"/><path d="M44 20L48 32L31 37" class="movement-lever"/></g>`;
   // Pierced bridges, bearing seats and slotted screws hold the moving train.
   s += `<path d="M-43 39Q-20 30 9 40L8 47Q-18 39 -40 46Z M-36 -43L-28 -47L4 -48L6 -42Z" class="movement-bridge"/>`;
@@ -130,26 +135,13 @@ export function Chronograph() {
     );
     rotate('[data-watch-gear="seconds"]', movement.current * 6);
     rotate('[data-watch-gear="escape"]', Math.floor(movement.current * 8) * 12);
-    rotate(
-      "[data-watch-balance]",
-      Math.sin(movement.current * 8 * Math.PI) * 110,
-    );
-    const swing =
-      (Math.sin(movement.current * 8 * Math.PI) * 110 * Math.PI) / 180;
-    root.querySelector("[data-watch-hairspring]")?.setAttribute(
-      "d",
-      k.pathOf(
-        Array.from({ length: 120 }, (_, i) => {
-          const t = i / 119,
-            a = t * Math.PI * 10 + swing * (1 - t) * (1 - t),
-            r = 1 + t * 11;
-          return [Math.cos(a) * r, Math.sin(a) * r] as k.Flat;
-        }),
-      ),
-    );
-    rotate("[data-watch-pallet]", Math.sin(movement.current * 8 * Math.PI) * 9);
+    const oscillation = Math.sin(movement.current * 8 * Math.PI);
+    const balance = oscillation * 110;
+    rotate("[data-watch-balance]", balance);
+    root.querySelector("[data-watch-hairspring]")?.setAttribute("d", hairspringPath((balance * Math.PI) / 180));
+    rotate("[data-watch-pallet]", oscillation * 9);
   };
-  const ref = useLive((_, dt) => {
+  const ref = useLive((dt) => {
     if (dt > 0) paint(dt * rate);
   }, running);
   const paintRef = useRef(paint);
@@ -433,20 +425,11 @@ export function MaglevCube() {
     const before = new Map(cubes.map((c) => [c.id, c]));
     const next = turnLayer(cubes, f, cw, n),
       offsets = new Map<number, [number, number]>();
+    const projection: k.Projection = { origin: [0, 0], scale: 1.35, azimuth, elevation: 30 };
     for (const c of next) {
       const old = before.get(c.id)!;
-      const from = k.iso([old.x * 32, old.y * 32, old.z * 32], {
-        origin: [0, 0],
-        scale: 1.35,
-        azimuth,
-        elevation: 30,
-      });
-      const to = k.iso([c.x * 32, c.y * 32, c.z * 32], {
-        origin: [0, 0],
-        scale: 1.35,
-        azimuth,
-        elevation: 30,
-      });
+      const from = k.iso([old.x * 32, old.y * 32, old.z * 32], projection);
+      const to = k.iso([c.x * 32, c.y * 32, c.z * 32], projection);
       if (from[0] !== to[0] || from[1] !== to[1])
         offsets.set(c.id, [from[0] - to[0], from[1] - to[1]]);
     }
