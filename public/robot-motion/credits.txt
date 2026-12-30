@@ -22,11 +22,15 @@ Volleyball: seed 91. Spike at 9.742 s, sampled at 40 Hz.
 Penalties: shootout, seed 482. Right palm save at 2.292 s, sampled at 40 Hz.
 Dodgeball: seed 35. Two-hand catch at 15.725 s, sampled at 40 Hz.
 
+Baseball uses the first fastball from seed 1. The 120 Hz replay is aligned
+to contact at tick 261 plus 181/256 of a tick. The pitcher is outside the
+frame, and the bat follows the hitter’s two grip points.
+
 Project video gallery
-These six films use separate recordings from the single-player examples
+These seven films use separate recordings from the close-up examples
 in the essay. I sampled the matches offline to avoid dropping frames.
-All six mix real time and half speed. The table tennis film also shows
+All seven mix real time and half speed. The table tennis film also shows
 a forehand at 3/8 speed.
 
 Basketball uses seed 711, badminton 1, table tennis 30, volleyball 20,
-penalties 1 and dodgeball 147.
+penalties 1, dodgeball 147 and baseball 1.

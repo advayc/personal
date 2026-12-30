@@ -1,10 +1,19 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { badminton, basket, basketball, goal, tableTennis, volleyballNet, matchBall } from "./equipment";
+import {
+  badminton,
+  baseballBat,
+  basket,
+  basketball,
+  goal,
+  matchBall,
+  tableTennis,
+  volleyballNet,
+} from "./equipment";
 
 import { clips, type Clip } from "./clips";
-type Frame = { pose: number[][]; ball: number[]; racket: number[]; shuttle: number[] };
+type Frame = { pose: number[][]; ball: number[]; bat: number[]; racket: number[]; shuttle: number[] };
 type Replay = {
   scale: number;
   fps: number;
@@ -13,6 +22,8 @@ type Replay = {
   release: number;
   contact: number;
   score: number;
+  barrel: number;
+  exit?: number;
 };
 export type Point = [number, number];
 
@@ -22,16 +33,14 @@ const Q = T.Quaternion;
 const width = 660;
 // The cameras use the simulator's coordinates. Each one frames just the
 // participant involved in the contact, with room for the measured path.
-const views: Record<
-  Clip,
-  { center: number[]; eye: number[]; span: number; first?: number; last?: number }
-> = {
-  shot: { center: [-1.79, 1.02, 2.03], eye: [-4.32, -9, 1.92], span: 6.79, first: 10 },
-  strike: { center: [0.27, 0.91, 1.31], eye: [9, 3.45, 1.44], span: 4.2, first: 25, last: 52 },
+const views: Record<Clip, { center: number[]; eye: number[]; span: number; first?: number }> = {
+  shot: { center: [-1.92, 1.02, 2.03], eye: [-1.35, -9, 1.92], span: 7.13 },
+  strike: { center: [0.27, 1.35, 1.79], eye: [9, 3.45, 1.44], span: 5.45 },
   "table-tennis": { center: [-0.5, 0, 0.93], eye: [2.1, -9, 2.65], span: 4.8 },
   volleyball: { center: [1.77, -1.5, 2.12], eye: [2.15, -10, 1.38], span: 8.66 },
   penalties: { center: [0, -0.15, 1.02], eye: [-16, -4, 2.18], span: 8.79 },
   dodgeball: { center: [-3.55, 0.68, 1.04], eye: [7, -8, 2.95], span: 5.12, first: 9 },
+  baseball: { center: [-0.72, -0.45, 0.975], eye: [6.5, 8, 2.8], span: 4.23 },
 };
 
 // Both simulators record world-space link transforms, with Z pointing up.
@@ -88,28 +97,40 @@ function projections(camera: T.Camera, replay: Replay, clip: Clip) {
       const a = (i * Math.PI) / 64;
       return project([x - radius * Math.sin(a), -radius * Math.cos(a), 0]);
     }).join("L");
-  const court = shot
-    ? [
-        line([-4.215, -2.44, 0], [1.575, -2.44, 0]),
-        line([-4.215, 2.44, 0], [1.575, 2.44, 0]),
-        line([-4.215, -2.44, 0], [-4.215, 2.44, 0]),
-        line([1.575, -6, 0], [1.575, 7, 0]),
-        arc(0, 1.22),
-        arc(-4.215, 1.83),
-      ]
-    : clip === "volleyball"
-      ? [line([0, -4, 0], [0, 4, 0]), line([-7, -4, 0], [7, -4, 0]), line([3, -4, 0], [3, 4, 0])]
-      : clip === "penalties"
-        ? [line([0, -6, 0], [0, 6, 0]), line([-5.5, -6, 0], [-5.5, 6, 0])]
-        : clip === "dodgeball"
-          ? [line([-6, -5, 0], [-6, 5, 0]), line([-3, -5, 0], [-3, 5, 0])]
-          : clip === "table-tennis"
-            ? []
-            : [
-                line([-4, -0.98, 0], [4, -0.98, 0]),
-                line([-4, 2.98, 0], [4, 2.98, 0]),
-                line([0, -3, 0], [0, 4, 0]),
-              ];
+  function battersBox() {
+    // Home plate and the chalk centre lines in the simulator's field coordinates.
+    const edge = 0.2159;
+    const outline = (...points: number[][]) =>
+      "M" + points.map(([x, y]) => project([x, y, 0])).join("L") + "Z";
+    return [
+      outline([edge, 0], [0, edge], [-edge, edge], [-edge, -edge], [0, -edge]),
+      outline([-0.8763, -0.4064], [0.8763, -0.4064], [0.8763, -1.5494], [-0.8763, -1.5494]),
+    ];
+  }
+  const courts = {
+    shot: () => [
+      line([-4.215, -2.44, 0], [1.575, -2.44, 0]),
+      line([-4.215, 2.44, 0], [1.575, 2.44, 0]),
+      line([-4.215, -2.44, 0], [-4.215, 2.44, 0]),
+      line([1.575, -6, 0], [1.575, 7, 0]),
+      arc(0, 1.22),
+      arc(-4.215, 1.83),
+    ],
+    strike: () => [
+      line([-4, -0.98, 0], [4, -0.98, 0]),
+      line([-4, 2.98, 0], [4, 2.98, 0]),
+      line([0, -3, 0], [0, 4, 0]),
+    ],
+    "table-tennis": () => [],
+    volleyball: () => [
+      line([0, -4, 0], [0, 4, 0]),
+      line([-7, -4, 0], [7, -4, 0]),
+      line([3, -4, 0], [3, 4, 0]),
+    ],
+    penalties: () => [line([0, -6, 0], [0, 6, 0]), line([-5.5, -6, 0], [-5.5, 6, 0])],
+    dodgeball: () => [line([-6, -5, 0], [-6, 5, 0]), line([-3, -5, 0], [-3, 5, 0])],
+    baseball: battersBox,
+  };
   const flight = replay.frames.map((f) => project(f.shuttle ?? f.ball));
   const contact = shot ? replay.release : replay.contact;
   const peak = shot
@@ -118,23 +139,20 @@ function projections(camera: T.Camera, replay: Replay, clip: Clip) {
   function trace(side: string, start: number, end: number, view = project) {
     const wrist = replay.links.indexOf(side + "_wrist_yaw_link");
     return replay.frames.slice(start, end + 1).map((frame) => {
-      const pose = frame.racket ?? frame.pose[wrist];
+      const pose = frame.bat ?? frame.racket ?? frame.pose[wrist];
       const offset = frame.racket ? (clip === "strike" ? 0.443 : 0) : 0.14;
-      return view(
-        new V(offset, 0, 0)
-          .applyQuaternion(new Q().fromArray(pose, 3))
-          .add(new V().fromArray(pose))
-          .toArray(),
-      );
+      const point = frame.bat ? new V(0, 0, replay.barrel) : new V(offset, 0, 0);
+      return view(point.applyQuaternion(new Q().fromArray(pose, 3)).add(new V().fromArray(pose)).toArray());
     });
   }
   const trails = {
     shot: () => [trace("right", 17, 34)],
-    strike: () => [trace("right", 24, 44)],
+    strike: () => [trace("right", 13, 46)],
     "table-tennis": () => [trace("right", 22, 46)],
     volleyball: () => [trace("right", 12, 28)],
     penalties: () => [trace("right", 8, 29)],
     dodgeball: () => [trace("left", 10, 25), trace("right", 10, 25)],
+    baseball: () => [trace("right", contact - 17, contact + 10)],
   };
   // Top view of the catch, centred between the palms. One metre spans
   // 200 SVG units, so the foam ball has a radius of 17.78 units here.
@@ -153,7 +171,7 @@ function projections(camera: T.Camera, replay: Replay, clip: Clip) {
   return {
     grip,
     grid: grid.join(""),
-    court: court.join(""),
+    court: courts[clip]().join(""),
     flight,
     contact,
     peak,
@@ -161,6 +179,7 @@ function projections(camera: T.Camera, replay: Replay, clip: Clip) {
     rim: project([0, 0, 3.048]),
     floor: project([0, 0, 0]),
     score: replay.score,
+    exit: replay.exit,
     start: clip === "penalties" || clip === "dodgeball" ? 0 : contact,
     stop: clip === "dodgeball" ? contact : (replay.score ?? flight.length - 1),
   };
@@ -234,21 +253,22 @@ export async function createReplay(canvas: HTMLCanvasElement, clip: Clip, signal
   const ball = shot ? basketball() : strike ? null : matchBall(clip);
   const gear = strike ? badminton() : null;
   const table = tennis ? tableTennis() : null;
+  const bat = clip === "baseball" ? baseballBat() : null;
   if (ball) scene.add(ball);
   if (hoop) scene.add(hoop.stand);
   if (table) scene.add(table.table, table.bat);
+  if (bat) scene.add(bat);
   if (clip === "volleyball") scene.add(volleyballNet());
   if (clip === "penalties") scene.add(goal());
   if (gear) scene.add(gear.racket, gear.shuttle, gear.net);
 
   const end = replay.frames.length - 1;
   const first = view.first ?? 0;
-  const last = view.last ?? end;
-  const duration = (last - first) / replay.fps;
+  const duration = (end - first) / replay.fps;
   const position = new V();
   const rotation = new Q();
   const draw = (progress: number) => {
-    const time = first + progress * (last - first);
+    const time = first + progress * (end - first);
     const index = Math.floor(time);
     const blend = time - index;
     const a = replay.frames[index],
@@ -264,6 +284,7 @@ export async function createReplay(canvas: HTMLCanvasElement, clip: Clip, signal
     links.forEach((link, i) => move(link, a.pose[i], b.pose[i]));
     if (ball) move(ball, a.ball, b.ball);
     if (table) move(table.bat, a.racket, b.racket);
+    if (bat) move(bat, a.bat, b.bat);
     if (hoop) {
       const load = Math.max(0, Math.min(1, (time - replay.score) / 6));
       hoop.net.scale.z = 1 + Math.sin(Math.PI * load) * 0.13;
@@ -295,5 +316,5 @@ export async function createReplay(canvas: HTMLCanvasElement, clip: Clip, signal
     renderer.dispose();
   }
   const overlay = projections(camera, replay, clip);
-  return { draw, resize, dispose, overlay, duration, contact: (overlay.contact - first) / (last - first) };
+  return { draw, resize, dispose, overlay, duration, contact: (overlay.contact - first) / (end - first) };
 }

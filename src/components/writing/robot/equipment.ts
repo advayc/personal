@@ -254,8 +254,40 @@ export function volleyballNet() {
   return net;
 }
 
-export function matchBall(clip: "penalties" | "table-tennis" | "volleyball" | "dodgeball") {
-  const radius = { penalties: 0.11, "table-tennis": 0.02, volleyball: 0.105, dodgeball: 0.0889 }[clip];
+// Local +Z runs from the knob to the end of the barrel. Use the simulator's
+// collision profile through the taper so the ball touches the visible wood.
+export function baseballBat() {
+  const bat = new T.Group();
+  const grip = metal(ink);
+  rod(bat, grip, [0, 0, 0.012], [0, 0, 0.2752], 0.013);
+  rod(bat, grip, [0, 0, 0], [0, 0, 0.015], 0.025);
+  const profile = Array.from({ length: 15 }, (_, i) => {
+    const t = 0.32 + (0.42 * i) / 14;
+    return new T.Vector2(0.013 + 0.02 * T.MathUtils.smoothstep(t, 0.32, 0.74), 0.86 * t);
+  });
+  profile.push(
+    new T.Vector2(0.033, 0.853),
+    new T.Vector2(0.029, 0.86),
+    new T.Vector2(0.024, 0.86),
+    new T.Vector2(0, 0.849),
+  );
+  const barrel = new T.Mesh(
+    new T.LatheGeometry(profile, 32).rotateX(Math.PI / 2),
+    new T.MeshStandardMaterial({ color: 0xe2a864, roughness: 0.36 }),
+  );
+  barrel.castShadow = true;
+  bat.add(barrel);
+  return bat;
+}
+
+export function matchBall(clip: "penalties" | "table-tennis" | "volleyball" | "dodgeball" | "baseball") {
+  const radius = {
+    penalties: 0.11,
+    "table-tennis": 0.02,
+    volleyball: 0.105,
+    dodgeball: 0.0889,
+    baseball: 0.0366,
+  }[clip];
   const ball = new T.Group();
   const sphere = new T.Mesh(
     new T.SphereGeometry(radius, 32, 24),
@@ -263,6 +295,20 @@ export function matchBall(clip: "penalties" | "table-tennis" | "volleyball" | "d
   );
   sphere.castShadow = true;
   ball.add(sphere);
+  if (clip === "baseball") {
+    const seam = new T.CatmullRomCurve3(
+      Array.from({ length: 96 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 96;
+        return new T.Vector3(
+          0.8 * Math.cos(a) + 0.2 * Math.cos(3 * a),
+          0.8 * Math.sin(2 * a),
+          0.8 * Math.sin(a) - 0.2 * Math.sin(3 * a),
+        ).multiplyScalar(radius - 0.0005);
+      }),
+      true,
+    );
+    ball.add(new T.Mesh(new T.TubeGeometry(seam, 96, 0.0016, 6, true), metal(0xc82227)));
+  }
   if (clip === "penalties") {
     const patches = metal(0x202931);
     const corners = new T.IcosahedronGeometry(1).getAttribute("position");

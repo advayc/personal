@@ -61,6 +61,14 @@ const sports: Recording[] = [
     arena: "/arena/dodgeball",
     chapter: "6-dodgeball",
   },
+  {
+    id: "baseball",
+    label: "Baseball",
+    duration: "0:11",
+    caption: "Watch the pitcher throw two fastballs and a changeup. The first hit leaves the bat at 92 mph.",
+    arena: "/arena/baseball",
+    chapter: "7-baseball",
+  },
 ];
 
 const robots: Recording[] = [
@@ -93,8 +101,8 @@ const robots: Recording[] = [
 const overview: Recording = {
   id: "tour",
   label: "Full demo",
-  duration: "0:42",
-  caption: "All six sports, followed by one instruction for each of the four workbench robots.",
+  duration: "0:46",
+  caption: "All seven sports, followed by one instruction for each of the four workbench robots.",
   arena: "/arena",
 };
 const training: Recording = {
@@ -111,7 +119,7 @@ export default function RobotShowcase() {
   const [clip, setClip] = useState(sports[0]);
   const [play, setPlay] = useState(false);
   const media = `/projects/robot/${clip.id}`;
-  const chapter = clip.chapter ?? "7-following-instructions";
+  const chapter = clip.chapter ?? "8-following-instructions";
   const isFilm = clip === overview || clip === training;
   function select(next: Recording) {
     if (next === clip) {
@@ -173,7 +181,7 @@ export default function RobotShowcase() {
           <div>
             <Link href={isFilm ? "/writing/robot" : "/writing/robot#" + chapter}>
               {clip.chapter
-                ? "training breakdown"
+                ? "motion breakdown"
                 : isFilm
                   ? "read the article"
                   : "how it works"}{" "}

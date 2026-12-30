@@ -43,11 +43,12 @@ function Linework({ overlay, clip }: { overlay: Overlays; clip: Clip }) {
   const [px, py] = flight[peak];
   const [dx, dy, measure, mx, my] = {
     shot: [-46, -48, "4.06 m", px, py - 28],
-    strike: [-73, -56, "13.53 m/s", 470, 211],
+    strike: [-62, -56, "15.07 m/s", 433, 285],
     "table-tennis": [53, -83, "7.25 m/s", 475, 148],
     volleyball: [65, -76, "15.66 m/s", 425, 224],
     penalties: [43, -72, "22.40 m/s", 150, 281],
     dodgeball: [53, -74, "15.1 m/s", 441, 147],
+    baseball: [58, 68, `${overlay.exit?.toFixed(2)} m/s`, 496, 86],
   }[clip] as [number, number, string, number, number];
   const incoming = clip === "penalties" || clip === "dodgeball";
   return (
@@ -162,6 +163,7 @@ function render(
 
 export default function MotionFigure({ clip }: { clip: Clip }) {
   const { title, sport, height, description, event, figure } = clips[clip];
+  const fullMotion = clip === "shot" || clip === "strike";
   const canvas = useRef<HTMLCanvasElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -171,7 +173,7 @@ export default function MotionFigure({ clip }: { clip: Clip }) {
   const [player, setPlayer] = useState<Player>();
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(clip === "shot" ? 0.25 : 0.125);
+  const [speed, setSpeed] = useState(fullMotion ? 0.25 : 0.125);
   const [visible, setVisible] = useState(false);
   const [requested, setRequested] = useState(false);
 
@@ -204,7 +206,7 @@ export default function MotionFigure({ clip }: { clip: Clip }) {
         instance = p;
         if (position.current < 0) {
           const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          position.current = clip === "shot" && !reduce ? 0.415 : p.contact;
+          position.current = !reduce && (fullMotion || clip === "baseball") ? 0 : p.contact;
           setPlaying(!reduce);
         }
         setPlayer(p);
@@ -220,7 +222,7 @@ export default function MotionFigure({ clip }: { clip: Clip }) {
       instance?.dispose();
       setPlayer(undefined);
     };
-  }, [clip, requested, expanded]);
+  }, [clip, fullMotion, requested, expanded]);
 
   useEffect(() => {
     if (!player || !requested) return;

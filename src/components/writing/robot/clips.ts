@@ -48,5 +48,13 @@ export const clips = {
     event: "Catch",
     description: "The defender steps into a sidearm throw and traps it with both hands.",
   },
+  baseball: {
+    title: "Batting practice",
+    figure: 11,
+    height: 420,
+    sport: "baseball",
+    event: "Contact",
+    description: "The blue line follows the barrel as the batter drives a fastball back towards the mound.",
+  },
 } as const;
 export type Clip = keyof typeof clips;

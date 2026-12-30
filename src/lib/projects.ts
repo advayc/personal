@@ -37,7 +37,7 @@ export const projects: Project[] = [
     slug: "robot",
     year: "2026",
     title: "Robot",
-    summary: "Watch humanoid robots play six sports or give four robots instructions in English.",
+    summary: "Watch humanoid robots play seven sports or give four robots instructions in English.",
     description: [
       "The sports simulations combine learned decisions with programmed controllers and simulated contact. A separate vision–language–action model handles English instructions for the biped, quadruped, Spot and twin arms.",
     ],

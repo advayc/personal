@@ -14,7 +14,7 @@ export const writings: WritingEntry[] = [
     title: "Teaching robots to play sports",
     markdownFile: "robot.md",
     date: "2026-12-27",
-    summary: "How I trained simulated robots to play six sports, from a basketball jump shot to a two-handed catch.",
+    summary: "How I built seven robot sports, from a basketball jump shot to the instant a bat meets a fastball.",
   },
   {
     slug: "lossy-compression",

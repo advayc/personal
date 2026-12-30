@@ -4,9 +4,9 @@
 
 I started with a basketball problem. If I give a robot the right shooting motion while it’s standing still, what happens when it jumps? The same push now sends the ball too high. Even a perfect copy of the motion can miss.
 
-I built six sports into [Robot](/projects/robot) to try different answers to that problem. Sometimes I trained a network to choose a force. Sometimes a few numbers describing where to stand mattered more than the swing itself.
+I built seven sports into [Robot](/projects/robot) to try different answers to that problem. Sometimes I trained a network to choose a force. Sometimes a few numbers describing where to stand mattered more than the swing itself.
 
-The replays below use positions recorded in the simulator. I’ve hidden the other players so you can see the contact. Blue traces the hand or racket, and orange follows the ball or shuttle. The crosshair pauses each replay at the moment of contact.
+The replays below use positions recorded in the simulator. I’ve hidden the other players so you can see the contact. Blue traces the hand, racket or bat, and orange follows the ball or shuttle. The crosshair pauses each replay at the moment of contact.
 
 :::robot{type="shot"}
 
@@ -46,7 +46,7 @@ For the full game, I simulate jumps and collisions with simplified bodies, then 
 
 The shuttle is already falling when the robot jumps. Watch the free arm reach up as the racket elbow draws back. The legs switch places in the air and the torso unwinds, driving the racket into the cork.
 
-Follow the racket head in blue. The shuttle leaves the strings at 13.53 m/s and clears the net by just 14 cm.
+Follow the racket head in blue. The shuttle leaves the strings at 15.07 m/s and clears the net by 17 cm.
 
 :::
 
@@ -138,11 +138,21 @@ In an earlier version I ran 864 matches to tune seven decisions, including how f
 
 After adding air resistance and changing how the robots recover, I tested those same settings again. The trained team won 97 of 100 games against the starting strategy. When I let the other team move just as close to the line, the trained team won 69.
 
-## 7. Following instructions
+:::robot{type="baseball"}
+
+## 7. Baseball
+
+Watch the front foot plant while the bat is still behind the robot. The hands come down first, then the barrel swings around. The blue line follows the spot on the barrel that hits the ball.
+
+This fastball reaches the bat in 581 milliseconds. The ball leaves at 40.91 m/s, 12° above horizontal. I replayed the same pitch and started the swing **36 milliseconds later**. The robot still made contact, but this time it drove the ball 14° down into the dirt.
+
+:::
+
+## 8. Following instructions
 
 The sports controllers read positions directly from the simulation. In the [language simulator](https://robots.advay.ca/) I wanted to try a different problem. If I say “walk to blue, then bow” and move the blue marker halfway through, can the robot find it again?
 
-### 7.1 One model, four robots
+### 8.1 One model, four robots
 
 A frozen MiniLM encoder turns the words into numbers. A smaller network reads them alongside a 96 × 96 overhead image and the robot’s pose. It picks a skill, locates the target and chooses a steering action. A planner remembers that the bow comes last.
 
