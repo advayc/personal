@@ -10,21 +10,23 @@ Source simulation: https://github.com/advayc/robot
 Basketball: 3v3 half-court, Jump shot, seed 2023. 120 Hz physics, shooter
 and ball sampled at 40 Hz. Scaled G1 visual rig with assisted grip. The
 other five players are omitted from the replay for clarity.
-Team diagram: Drive & kick, seed 824. Positions at the pass decision.
+Team diagram: Drive & kick, seed 824. Pass decision at 2.842 s.
 Badminton: singles smash drill, seed 7311417. MuJoCo at 2,000 Hz, meshes,
 racket and shuttle sampled at 50 Hz. Fixed grip and horizontal support.
 Player finishes, lighting and court details are styled for this article.
 
 Additional Arena extracts (visual rigs driven by game physics and inverse
 kinematics, with other players hidden to isolate contact)
-Table tennis: rally, seed 5. Third stroke at 2.121 s, sampled at 60 Hz.
-Volleyball: seed 64. Spike at 4.800 s, sampled at 40 Hz.
-Penalties: shootout, seed 482. Right palm save, sampled at 40 Hz.
-Dodgeball: seed 49. Two-hand catch at 13.350 s, sampled at 40 Hz.
+Table tennis: rally, seed 5. Third stroke at 2.158 s, sampled at 60 Hz.
+Volleyball: seed 91. Spike at 9.742 s, sampled at 40 Hz.
+Penalties: shootout, seed 482. Right palm save at 2.292 s, sampled at 40 Hz.
+Dodgeball: seed 35. Two-hand catch at 15.725 s, sampled at 40 Hz.
 
 Project video gallery
-The additional four court recordings use the live simulator's match renderer
-and controllers, sampled offline to avoid dropping frames during playback.
-Table tennis (seed 5) runs at 3/4 speed, volleyball (64) at 3/4 and 1/4,
-penalties (482) at 1/2, and dodgeball (49) at 3/4 and 1/2 speed.
-These are separate recordings from the single-player examples in the essay.
+These six films use separate recordings from the single-player examples
+in the essay. I sampled the matches offline to avoid dropping frames.
+All six mix real time and half speed. The table tennis film also shows
+a forehand at 3/8 speed.
+
+Basketball uses seed 711, badminton 1, table tennis 30, volleyball 20,
+penalties 1 and dodgeball 147.

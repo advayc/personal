@@ -16,48 +16,48 @@ const sports: Recording[] = [
   {
     id: "basketball",
     label: "Basketball",
-    duration: "0:21",
-    caption: "Two passes set up a three, followed by a rebound, a bank layup and a dunk.",
+    duration: "0:25",
+    caption: "Two passes set up a three. Watch the blocked layup, the bank shot and a putback dunk.",
     arena: "/arena",
     chapter: "1-basketball",
   },
   {
     id: "badminton",
     label: "Badminton",
-    duration: "0:18",
-    caption: "A low backhand serve, ten shots and two jump smashes.",
+    duration: "0:23",
+    caption: "A ten-shot rally from a low backhand serve to a winning drop. Slow motion shows the jump smash and the block.",
     arena: "/arena/badminton-return",
     chapter: "2-badminton",
   },
   {
     id: "table-tennis",
     label: "Table tennis",
-    duration: "0:09",
-    caption: "A 13-stroke rally with forehand and backhand drives, at ¾ speed.",
+    duration: "0:11",
+    caption: "A 17-stroke rally with a slow-motion look at the forehand drive.",
     arena: "/arena/table-tennis",
     chapter: "3-table-tennis",
   },
   {
     id: "volleyball",
     label: "Volleyball",
-    duration: "0:12",
-    caption: "Blue receives the serve, sets and spikes. The replay follows the ball at ¼ speed.",
+    duration: "0:14",
+    caption: "Three attacks after the jump serve. Blue closes the point with a block.",
     arena: "/arena/volleyball",
     chapter: "4-volleyball",
   },
   {
     id: "penalties",
     label: "Penalties",
-    duration: "0:10",
-    caption: "Two penalty kicks at half speed. The keeper saves the first and concedes the second.",
+    duration: "0:08",
+    caption: "The keeper parries the first kick. The second shot finds the bottom corner.",
     arena: "/arena/penalties",
     chapter: "5-penalties",
   },
   {
     id: "dodgeball",
     label: "Dodgeball",
-    duration: "0:11",
-    caption: "Coral dodges a low throw. Blue catches the return and throws overhand.",
+    duration: "0:12",
+    caption: "Coral dodges an overhand throw. Blue catches the return and sends a low shot under the guard.",
     arena: "/arena/dodgeball",
     chapter: "6-dodgeball",
   },
@@ -91,13 +91,20 @@ const robots: Recording[] = [
 ];
 
 const overview: Recording = {
-  id: "demo",
+  id: "tour",
   label: "Full demo",
+  duration: "0:42",
+  caption: "All six sports, followed by one instruction for each of the four workbench robots.",
+  arena: "/arena",
+};
+const training: Recording = {
+  id: "demo",
+  label: "Training film",
   duration: "0:40",
   caption: "From the first attempts to a full rally and 3-on-3.",
   arena: "/arena",
 };
-const recordings = [...sports, ...robots, overview];
+const recordings = [...sports, ...robots, overview, training];
 
 export default function RobotShowcase() {
   const video = useRef<HTMLVideoElement>(null);
@@ -105,6 +112,7 @@ export default function RobotShowcase() {
   const [play, setPlay] = useState(false);
   const media = `/projects/robot/${clip.id}`;
   const chapter = clip.chapter ?? "7-following-instructions";
+  const isFilm = clip === overview || clip === training;
   function select(next: Recording) {
     if (next === clip) {
       const current = video.current;
@@ -112,7 +120,7 @@ export default function RobotShowcase() {
       else current?.pause();
       return;
     }
-    setPlay(next !== overview && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setPlay(next !== training && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     setClip(next);
   }
 
@@ -153,7 +161,7 @@ export default function RobotShowcase() {
           src={media + ".mp4"}
           poster={media + ".webp"}
           controls
-          muted={clip !== overview}
+          muted={clip !== training}
           preload="none"
           playsInline
           autoPlay={play}
@@ -163,16 +171,16 @@ export default function RobotShowcase() {
         <figcaption aria-live="polite">
           <p>{clip.caption}</p>
           <div>
-            <Link href={clip === overview ? "/writing/robot" : "/writing/robot#" + chapter}>
+            <Link href={isFilm ? "/writing/robot" : "/writing/robot#" + chapter}>
               {clip.chapter
                 ? "training breakdown"
-                : clip === overview
+                : isFilm
                   ? "read the article"
                   : "how it works"}{" "}
               <FiArrowRight aria-hidden />
             </Link>
             <a href={`https://robots.advay.ca${clip.arena ?? "/?robot=" + clip.id}`}>
-              {clip === overview ? "open arena" : "try " + clip.label} <FiArrowUpRight aria-hidden />
+              {isFilm ? "open arena" : "try " + clip.label} <FiArrowUpRight aria-hidden />
             </a>
           </div>
         </figcaption>

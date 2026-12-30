@@ -44,10 +44,10 @@ function Linework({ overlay, clip }: { overlay: Overlays; clip: Clip }) {
   const [dx, dy, measure, mx, my] = {
     shot: [-46, -48, "4.06 m", px, py - 28],
     strike: [-73, -56, "13.53 m/s", 470, 211],
-    "table-tennis": [53, -83, "7.22 m/s", 475, 148],
-    volleyball: [65, -76, "17.61 m/s", 425, 224],
-    penalties: [43, -72, "21.26 m/s", 150, 281],
-    dodgeball: [53, -74, "14.9 m/s", 441, 147],
+    "table-tennis": [53, -83, "7.25 m/s", 475, 148],
+    volleyball: [65, -76, "15.66 m/s", 425, 224],
+    penalties: [43, -72, "22.40 m/s", 150, 281],
+    dodgeball: [53, -74, "15.1 m/s", 441, 147],
   }[clip] as [number, number, string, number, number];
   const incoming = clip === "penalties" || clip === "dodgeball";
   return (
@@ -96,7 +96,7 @@ function Linework({ overlay, clip }: { overlay: Overlays; clip: Clip }) {
       </g>
       <circle cx={x} cy={y} r="4.4" fill="var(--orange)" />
       {clip === "table-tennis" &&
-        [25, 59].map((i) => (
+        [24, 59].map((i) => (
           <ellipse
             key={i}
             cx={flight[i][0]}
