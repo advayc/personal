@@ -1,3 +1,16 @@
+.language {
+  --orange: #ff773e;
+  --blue: #83b4ff;
+  --coral: #ff967e;
+  --stroke: color-mix(in srgb, var(--muted) 60%, var(--paper));
+}
+
+:global(html.light) .language {
+  --orange: #c6410d;
+  --blue: #215fc2;
+  --coral: #ad4028;
+}
+
 .language > section {
   margin-block: clamp(40px, 6vw, 56px) 24px;
 }
@@ -20,8 +33,10 @@
 .scroller svg {
   display: block;
   width: 100%;
-  min-width: 620px;
+  min-width: 560px;
   height: auto;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
   font-family: inherit;
 }
 
@@ -32,35 +47,275 @@
   line-height: 1.5;
 }
 
-.step {
-  fill: var(--muted);
-  font-size: 8.5px;
-  letter-spacing: 0.12em;
-}
-
-.title {
+.tag {
   fill: var(--ink);
-  font-size: 12px;
+  font-size: 11px;
 }
 
-.line {
-  fill: var(--muted);
-  font-size: 10px;
-}
-
-.note {
+.sub {
   fill: var(--muted);
   font-size: 9px;
 }
 
+.say {
+  fill: var(--ink);
+  font-size: 15px;
+}
+
+.chip {
+  fill: var(--wash);
+  stroke: var(--stroke);
+  stroke-width: 1;
+}
+
+.chiptext {
+  fill: var(--muted);
+  font-size: 9px;
+}
+
+.wire {
+  stroke: var(--stroke);
+  stroke-width: 1;
+  fill: none;
+  opacity: 0.55;
+  stroke-dasharray: 2 5;
+}
+
+.node {
+  fill: var(--wash);
+  stroke: var(--blue);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pnode {
+  fill: var(--wash);
+  stroke: var(--orange);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.out {
+  fill: var(--wash);
+  stroke: var(--orange);
+  stroke-width: 1.2;
+}
+
+.outtext {
+  fill: var(--ink);
+  font-size: 9.5px;
+}
+
+.ctrl {
+  fill: var(--wash);
+  stroke: var(--stroke);
+}
+
+.ctrltext {
+  fill: var(--muted);
+  font-size: 9.5px;
+}
+
+.camdot {
+  fill: var(--coral);
+}
+
+.scan {
+  fill: var(--blue);
+  opacity: 0.35;
+}
+
+.loop {
+  stroke: var(--muted);
+  stroke-width: 1.1;
+  fill: none;
+  stroke-dasharray: 4 4;
+}
+
+.frame {
+  fill: none;
+  stroke: var(--stroke);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .feedback {
-    animation: flow 1.6s linear infinite;
+  .reveal {
+    animation: typing 8s infinite;
+  }
+  .tok {
+    animation: rise 8s infinite backwards;
+  }
+  .tok0 {
+    animation-delay: 1.5s;
+  }
+  .tok1 {
+    animation-delay: 1.63s;
+  }
+  .tok2 {
+    animation-delay: 1.76s;
+  }
+  .tok3 {
+    animation-delay: 1.89s;
+  }
+  .tok4 {
+    animation-delay: 2.02s;
+  }
+  .node,
+  .pnode {
+    animation: pulse 8s infinite;
+  }
+  .enc0 {
+    animation-delay: 2.4s;
+  }
+  .enc1 {
+    animation-delay: 2.49s;
+  }
+  .enc2 {
+    animation-delay: 2.58s;
+  }
+  .enc3 {
+    animation-delay: 2.67s;
+  }
+  .pol0 {
+    animation-delay: 3.2s;
+  }
+  .pol1 {
+    animation-delay: 3.29s;
+  }
+  .pol2 {
+    animation-delay: 3.38s;
+  }
+  .pol3 {
+    animation-delay: 3.47s;
+  }
+  .out,
+  .outtext {
+    animation: rise 8s infinite backwards;
+  }
+  .out1,
+  .outtext1 {
+    animation-delay: 4s;
+  }
+  .out2,
+  .outtext2 {
+    animation-delay: 4.15s;
+  }
+  .out3,
+  .outtext3 {
+    animation-delay: 4.3s;
+  }
+  .ctrl {
+    animation: light 8s infinite;
+  }
+  .ctrl1 {
+    animation-delay: 4.9s;
+  }
+  .ctrl2 {
+    animation-delay: 5.1s;
+  }
+  .ctrl3 {
+    animation-delay: 5.3s;
+  }
+  .wire {
+    animation: current 2.4s linear infinite;
+  }
+  .loop {
+    animation: current 1.4s linear infinite;
+  }
+  .scan {
+    animation: sweep 3.4s ease-in-out infinite;
+  }
+  .camdot {
+    animation: drift 5s ease-in-out infinite;
+  }
+  .camdot1 {
+    animation-delay: -1.6s;
+  }
+  .camdot2 {
+    animation-delay: -3.2s;
   }
 }
 
-@keyframes flow {
+@keyframes typing {
+  0%,
+  2% {
+    width: 0;
+  }
+  19%,
+  100% {
+    width: 272px;
+  }
+}
+
+@keyframes rise {
+  0%,
+  4% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  11%,
+  94% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  5% {
+    transform: scale(1);
+  }
+  9% {
+    transform: scale(1.35);
+  }
+  15%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes light {
+  0%,
+  5% {
+    stroke: var(--stroke);
+  }
+  9% {
+    stroke: var(--orange);
+  }
+  20%,
+  100% {
+    stroke: var(--stroke);
+  }
+}
+
+@keyframes current {
   to {
-    stroke-dashoffset: -8;
+    stroke-dashoffset: -14;
+  }
+}
+
+@keyframes sweep {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translateY(42px);
+    opacity: 0.5;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(5px, -4px);
   }
 }
