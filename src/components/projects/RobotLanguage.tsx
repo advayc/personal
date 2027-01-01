@@ -49,8 +49,9 @@ export default function RobotLanguage({ stack }: { stack: string }) {
         <p>
           The language model is a sentence encoder, not a chat model. Each clause of an
           instruction goes through all-MiniLM-L6-v2, which stays frozen and returns 384
-          numbers per word. Those numbers are all the robot reads. Nothing is generated as
-          text, and a repeated phrase is served from a cache of 64 clauses.
+          numbers per word. Those numbers are the only thing the robot reads from the
+          sentence. Nothing is generated as text, and a repeated phrase is served from a
+          cache of 64 clauses.
         </p>
         <p>
           A second network with 149,450 trained parameters takes those numbers along with a
