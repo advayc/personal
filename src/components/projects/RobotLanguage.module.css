@@ -1,0 +1,66 @@
+.language > section {
+  margin-block: clamp(40px, 6vw, 56px) 24px;
+}
+
+.language a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.figure {
+  margin: 4px 0 24px;
+}
+
+.scroller {
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.scroller svg {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  font-family: inherit;
+}
+
+.figure figcaption {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.step {
+  fill: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+}
+
+.title {
+  fill: var(--ink);
+  font-size: 12px;
+}
+
+.line {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.note {
+  fill: var(--muted);
+  font-size: 9px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feedback {
+    animation: flow 1.6s linear infinite;
+  }
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}

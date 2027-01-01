@@ -8,6 +8,7 @@ import SiteLayout from "@/components/SiteLayout";
 import { projects, type Project } from "@/lib/projects";
 
 const RobotShowcase = dynamic(() => import("@/components/projects/RobotShowcase"));
+const RobotLanguage = dynamic(() => import("@/components/projects/RobotLanguage"));
 const ChessCaseStudy = dynamic(() => import("@/components/projects/ChessCaseStudy"));
 const PsychologySession = dynamic(() => import("@/components/projects/PsychologySession"));
 const GqSlides = dynamic(() => import("@/components/projects/GqSlides"));
@@ -65,7 +66,12 @@ export default function ProjectPage({ project }: { project: Project }) {
         {project.slug === "seva-eats" ? <SevaShowcase>{intro}</SevaShowcase>
           : project.slug === "spy" ? <SpyShowcase>{intro}</SpyShowcase> : intro}
         {project.demo && <ProjectVideo key={project.slug} project={project} priority={!appProject} />}
-        {project.slug === "robot" ? <RobotShowcase /> : project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
+        {project.slug === "robot" ? (
+          <>
+            <RobotShowcase />
+            <RobotLanguage stack={project.stack} />
+          </>
+        ) : project.slug === "chess-tile-cnn" ? <ChessCaseStudy /> : (
           <section className="project-description">
             <h2>about the project</h2>
             {project.description.map((paragraph) => (
